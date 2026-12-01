@@ -46,6 +46,31 @@ class VaultManager(private val repo: VaultRepository, private val sealer: Keysto
         _state.value = VaultState.Unlocked(repo.unlock().items)
     }
 
+    val hasVault: Boolean get() = repo.exists() && sealer.hasKey()
+
+    /**
+     * For autofill: decrypts and returns the items without changing the app's lock state, so
+     * filling a form in another app doesn't leave this app unlocked. Call right after auth.
+     */
+    suspend fun readItemsOnce(): List<WalletItem> {
+        (_state.value as? VaultState.Unlocked)?.let { return it.items }
+        return withContext(Dispatchers.IO) { writeLock.withLock { repo.unlock().items } }
+    }
+
+    /** Saves a card offered by autofill. Works while locked, using the public key only. Returns false if it's a duplicate. */
+    suspend fun saveFromAutofill(item: WalletItem): Boolean = withContext(Dispatchers.IO) {
+        writeLock.withLock {
+            val unlocked = _state.value as? VaultState.Unlocked
+            if (unlocked != null) {
+                if (unlocked.items.any { repo.isDuplicate(it, item) }) return@withLock false
+                commit(unlocked.items + item)
+            } else {
+                repo.addToInbox(item)
+            }
+            true
+        }
+    }
+
     fun lock() {
         if (_state.value is VaultState.Unlocked) _state.value = VaultState.Locked
     }

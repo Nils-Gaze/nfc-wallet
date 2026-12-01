@@ -14,6 +14,7 @@ Lattice Wallet keeps your payment cards, loyalty and membership cards, tickets, 
 <li>Show loyalty cards and tickets as barcodes or QR codes at full brightness (QR, Code 128, EAN, UPC, PDF417, Aztec, Data Matrix and more).</li>
 <li>Scan barcodes with the camera.</li>
 <li>Tap a contactless bank card on the phone to fill in its number and expiry.</li>
+<li>Autofill: fill saved cards into other apps and browsers, and get asked to save new cards you type.</li>
 <li>Clean card-stack layout with a quick-access carousel, or switch to the Neon theme.</li>
 </ul>
 

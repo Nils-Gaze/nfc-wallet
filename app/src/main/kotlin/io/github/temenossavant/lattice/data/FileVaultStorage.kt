@@ -28,4 +28,7 @@ class FileVaultStorage(private val dir: File) : VaultStorage {
     }
 
     override fun delete(name: String) = file(name).delete()
+
+    override fun list(): List<String> =
+        dir.list()?.filter { !it.endsWith(".new") && !it.endsWith(".bak") }.orEmpty()
 }

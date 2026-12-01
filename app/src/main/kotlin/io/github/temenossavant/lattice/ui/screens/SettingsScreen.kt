@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
@@ -42,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.temenossavant.lattice.core.crypto.CryptoFormatException
 import io.github.temenossavant.lattice.data.LockDelay
@@ -106,6 +108,39 @@ fun SettingsScreen(onBack: () -> Unit) {
                         RadioButton(selected = theme == t, onClick = { app.settings.setTheme(t) })
                     })
                 }
+            }
+
+            SectionLabel("Autofill")
+            Panel {
+                val afm = remember { context.getSystemService(android.view.autofill.AutofillManager::class.java) }
+                var enabled by remember { mutableStateOf(afm?.hasEnabledAutofillServices() == true) }
+                LifecycleResumeEffect(Unit) {
+                    enabled = afm?.hasEnabledAutofillServices() == true
+                    onPauseOrDispose { }
+                }
+                PanelRow(
+                    if (enabled) "Lattice is your autofill service" else "Use Lattice for autofill",
+                    if (enabled) {
+                        "Card fields in other apps show your saved cards, and new cards you type get an offer to save them."
+                    } else {
+                        "Fill card details in other apps and browsers, and get asked to save new cards. Android allows one autofill service at a time, so this replaces your current one (for example a password manager)."
+                    },
+                    Icons.Outlined.CreditCard,
+                    onClick = if (enabled || afm?.isAutofillSupported != true) null else ({
+                        app.suppressNextLock = true
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE)
+                                    .setData(Uri.parse("package:${context.packageName}")),
+                            )
+                        }.onFailure { app.suppressNextLock = false; toast("Open Android Settings › Passwords & accounts › Autofill service") }
+                    }),
+                )
+                PanelRow(
+                    "In Chrome",
+                    "Chrome › Settings › Autofill services › \"Autofill using another service\", then restart Chrome.",
+                    Icons.Outlined.Info,
+                )
             }
 
             SectionLabel("Auto-lock")

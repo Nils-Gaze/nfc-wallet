@@ -7,6 +7,7 @@ import io.github.temenossavant.lattice.core.crypto.PassphraseBackup
 import io.github.temenossavant.lattice.core.crypto.SecretSealer
 import io.github.temenossavant.lattice.core.crypto.wipe
 import io.github.temenossavant.lattice.core.model.VaultContents
+import io.github.temenossavant.lattice.core.model.WalletItem
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.Base64
@@ -16,6 +17,7 @@ interface VaultStorage {
     fun read(name: String): ByteArray?
     fun write(name: String, bytes: ByteArray)
     fun delete(name: String)
+    fun list(): List<String>
 }
 
 class InMemoryStorage : VaultStorage {
@@ -23,6 +25,7 @@ class InMemoryStorage : VaultStorage {
     override fun read(name: String) = files[name]?.copyOf()
     override fun write(name: String, bytes: ByteArray) { files[name] = bytes.copyOf() }
     override fun delete(name: String) { files.remove(name) }
+    override fun list() = files.keys.toList()
 }
 
 /** Public keys in the clear, private keys sealed by the hardware-backed [SecretSealer]. */
@@ -57,6 +60,7 @@ class VaultRepository(
     companion object {
         const val KEYS_FILE = "keys.json"
         const val VAULT_FILE = "vault.bin"
+        const val INBOX_PREFIX = "inbox-"
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; classDiscriminator = "type" }
     }
 
@@ -85,9 +89,29 @@ class VaultRepository(
         val privBlob = sealer.unseal(b64d(bundle.sealedPrivate))
         val priv = try { HybridKem.PrivateKey.decode(privBlob) } finally { privBlob.wipe() }
         try {
-            val blob = storage.read(VAULT_FILE) ?: return VaultContents()
-            val plain = Envelope.open(priv, bundle.publicKey(), blob)
-            try { return decode(plain) } finally { plain.wipe() }
+            val pub = bundle.publicKey()
+            val blob = storage.read(VAULT_FILE)
+            var contents = if (blob == null) VaultContents() else {
+                val plain = Envelope.open(priv, pub, blob)
+                try { decode(plain) } finally { plain.wipe() }
+            }
+            // Merge cards that were saved (e.g. by autofill) while the vault was locked.
+            val inbox = storage.list().filter { it.startsWith(INBOX_PREFIX) }.sorted()
+            if (inbox.isNotEmpty()) {
+                val merged = contents.items.toMutableList()
+                for (name in inbox) {
+                    val raw = storage.read(name) ?: continue
+                    val item = runCatching {
+                        val plain = Envelope.open(priv, pub, raw)
+                        try { json.decodeFromString(WalletItem.serializer(), plain.decodeToString()) } finally { plain.wipe() }
+                    }.getOrNull() ?: continue
+                    if (merged.none { isDuplicate(it, item) }) merged += item
+                }
+                contents = contents.copy(items = merged)
+                save(contents)
+                inbox.forEach { storage.delete(it) }
+            }
+            return contents
         } finally {
             priv.wipe()
         }
@@ -97,6 +121,20 @@ class VaultRepository(
         val plain = encode(contents)
         try {
             storage.write(VAULT_FILE, Envelope.seal(loadBundle().publicKey(), plain))
+        } finally {
+            plain.wipe()
+        }
+    }
+
+    /**
+     * Adds an item without unlocking: it's sealed to the public key in its own small file and
+     * merged into the vault at the next [unlock]. This is what lets autofill save a new card
+     * without asking you to authenticate first.
+     */
+    fun addToInbox(item: WalletItem) {
+        val plain = json.encodeToString(WalletItem.serializer(), item).toByteArray()
+        try {
+            storage.write(INBOX_PREFIX + item.id, Envelope.seal(loadBundle().publicKey(), plain))
         } finally {
             plain.wipe()
         }
@@ -114,6 +152,7 @@ class VaultRepository(
 
     /** Irreversibly deletes the vault files. The caller should also delete the Keystore key. */
     fun destroy() {
+        storage.list().filter { it.startsWith(INBOX_PREFIX) }.forEach { storage.delete(it) }
         storage.delete(VAULT_FILE)
         storage.delete(KEYS_FILE)
     }
@@ -129,4 +168,8 @@ class VaultRepository(
 
     private fun encode(c: VaultContents) = json.encodeToString(VaultContents.serializer(), c).toByteArray()
     private fun decode(b: ByteArray) = json.decodeFromString(VaultContents.serializer(), b.decodeToString())
+
+    /** Same payment card number counts as the same card. */
+    fun isDuplicate(a: WalletItem, b: WalletItem): Boolean =
+        a.id == b.id || (a is WalletItem.PaymentCard && b is WalletItem.PaymentCard && a.number.isNotEmpty() && a.number == b.number)
 }

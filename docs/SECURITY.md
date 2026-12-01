@@ -42,6 +42,13 @@ The key is `HKDF-SHA256(ss_mlkem || ss_x25519, info = label || eph_pub || recipi
 
 Saving only needs the **public** key, so editing items never prompts you. Reading needs the private key, which means going through the hardware key, which means authenticating.
 
+## Autofill
+
+- Filling a form in another app needs the same fingerprint/PIN check as opening the wallet, unless the wallet is already open. Autofill reads the cards without unlocking the app itself.
+- Saving a card from a form needs only the public key. The card goes into its own sealed `inbox-*.bin` envelope and is merged (deduplicated by card number) at the next unlock. Nothing about it is readable in the meantime.
+- Lattice ignores forms inside its own app and never fills or stores security codes.
+- Android allows one autofill service at a time. Choosing Lattice replaces a password manager's autofill.
+
 ## Choices and trade-offs
 
 - **No CVV/CVC field.** The security code proves you hold the physical card, so it shouldn't be stored.

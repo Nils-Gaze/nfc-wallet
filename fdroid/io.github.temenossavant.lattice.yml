@@ -20,8 +20,6 @@ Builds:
     subdir: app
     gradle:
       - yes
-    scandelete:
-      - app/debug.keystore
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+$

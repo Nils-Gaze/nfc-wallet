@@ -22,7 +22,7 @@ this repository, so it doesn't need to be repeated in fdroiddata.
 ## Notes for reviewers
 
 - `app/debug.keystore` is a deliberately public test key so CI debug builds update in place. It is
-  never used for release builds and is removed with `scandelete`.
+  never used for release builds. The F-Droid scanner doesn't flag it, so no `scandelete` is needed.
 - F-Droid signs the APK with its own key. The GitHub release APK is signed with a different key,
   so users can't switch between the two without uninstalling. Export a backup first.
 - Anti-features: none.

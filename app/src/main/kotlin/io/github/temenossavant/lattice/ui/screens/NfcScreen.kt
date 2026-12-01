@@ -66,7 +66,7 @@ fun NfcScreen(onBack: () -> Unit, onCard: (EmvCardData) -> Unit) {
         0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart), label = "ring",
     )
 
-    Scaffold(containerColor = Color.Transparent, topBar = { WalletTopBar("Read a card", onBack) }) { pad ->
+    Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground, topBar = { WalletTopBar("Read a card", onBack) }) { pad ->
         Column(
             Modifier.fillMaxSize().padding(pad).padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

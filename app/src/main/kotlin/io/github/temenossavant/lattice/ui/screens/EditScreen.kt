@@ -264,6 +264,7 @@ fun EditScreen(
 
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             WalletTopBar(if (existing == null) "New ${category.singular.lowercase()}" else "Edit", onBack) {
                 TextButton(enabled = !saving, onClick = {

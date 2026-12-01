@@ -99,7 +99,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         if (uri != null) { importUri = uri; pass = ""; dialog = Dialog.IMPORT_PASS }
     }
 
-    Scaffold(containerColor = Color.Transparent, topBar = { WalletTopBar("Settings", onBack) }) { pad ->
+    Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground, topBar = { WalletTopBar("Settings", onBack) }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 40.dp)) {
             SectionLabel("Appearance")
             Panel {

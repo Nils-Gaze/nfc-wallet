@@ -52,6 +52,7 @@ import io.github.temenossavant.lattice.core.model.Category
 import io.github.temenossavant.lattice.core.model.WalletItem
 import io.github.temenossavant.lattice.ui.LocalApp
 import io.github.temenossavant.lattice.ui.components.CardFace
+import io.github.temenossavant.lattice.ui.components.Panel
 import io.github.temenossavant.lattice.ui.components.SectionLabel
 import io.github.temenossavant.lattice.ui.components.icon
 import io.github.temenossavant.lattice.ui.components.singular
@@ -79,6 +80,7 @@ fun HomeScreen(
 
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { showAdd = true },
@@ -145,8 +147,12 @@ fun HomeScreen(
                     if (items.isNotEmpty()) SectionLabel("Recently updated")
                 }
             }
-            items(items.sortedByDescending { it.updatedAt }.take(6), key = { it.id }) {
-                ItemRow(it, Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) { onOpenItem(it.id) }
+            val recent = items.sortedByDescending { it.updatedAt }.take(6)
+            if (recent.isNotEmpty()) item {
+                // Same grouped-panel look as Settings.
+                Panel(Modifier.padding(horizontal = 20.dp)) {
+                    recent.forEach { ItemRow(it) { onOpenItem(it.id) } }
+                }
             }
         }
     }
@@ -155,7 +161,7 @@ fun HomeScreen(
         val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(onDismissRequest = { showAdd = false }, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface) {
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 32.dp)) {
-                Text("Add to wallet", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(8.dp))
+                Text("Add to wallet", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(8.dp))
                 SheetRow(Icons.Outlined.Nfc, "Tap a contactless card", "Read the number and expiry from your physical card") {
                     showAdd = false; onTapCard()
                 }
@@ -178,7 +184,7 @@ private fun SheetRow(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
         }
         Spacer(Modifier.width(14.dp))
         Column {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -198,7 +204,7 @@ private fun CategoryTile(cat: Category, count: Int, modifier: Modifier, onClick:
             contentAlignment = Alignment.Center,
         ) { Icon(cat.icon, null, tint = if (style.neon) style.glowA else MaterialTheme.colorScheme.onPrimaryContainer) }
         Spacer(Modifier.height(12.dp))
-        Text(cat.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(cat.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(if (count == 0) "Empty" else "$count", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -207,7 +213,7 @@ private fun CategoryTile(cat: Category, count: Int, modifier: Modifier, onClick:
 fun ItemRow(item: WalletItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val style = LocalWalletStyle.current
     Row(
-        modifier.fillMaxWidth().clip(style.tileShape).background(MaterialTheme.colorScheme.surface).clickable(onClick = onClick).padding(12.dp),
+        modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -216,7 +222,7 @@ fun ItemRow(item: WalletItem, modifier: Modifier = Modifier, onClick: () -> Unit
         ) { Icon(item.category.icon, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(item.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(item.subtitle(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -233,7 +239,7 @@ private fun EmptyHero(onAdd: () -> Unit) {
     ) {
         LatticeLogo(Modifier.size(72.dp))
         Spacer(Modifier.height(12.dp))
-        Text("Your wallet is empty", style = MaterialTheme.typography.titleMedium)
+        Text("Your wallet is empty", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         Text(
             "Add a payment card, a loyalty card, a ticket or an ID. Everything stays encrypted on this phone.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

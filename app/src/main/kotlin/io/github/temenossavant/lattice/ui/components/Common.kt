@@ -16,11 +16,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,7 +71,9 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
     if (style.neon) m = modifier.fillMaxWidth()
         .border(1.dp, Brush.linearGradient(listOf(style.glowA.copy(alpha = .6f), style.glowB.copy(alpha = .6f))), shape)
         .clip(shape).background(MaterialTheme.colorScheme.surface)
-    Column(m.padding(vertical = 6.dp), content = content)
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        Column(m.padding(vertical = 6.dp), content = content)
+    }
 }
 
 @Composable

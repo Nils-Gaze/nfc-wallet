@@ -3,6 +3,7 @@ package io.github.temenossavant.lattice.ui
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -40,10 +41,13 @@ fun LatticeRoot(app: LatticeApp) {
     val style = LocalWalletStyle.current
     CompositionLocalProvider(LocalApp provides app) {
         Box(Modifier.fillMaxSize().screenBackground(MaterialTheme.colorScheme.background, style.neon)) {
-            when (val s = state) {
-                VaultState.NoVault -> UnlockScreen(hasVault = false)
-                VaultState.Locked -> UnlockScreen(hasVault = true)
-                is VaultState.Unlocked -> WalletNav(s)
+            // Text without an explicit colour follows the theme (it defaulted to black before).
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+                when (val s = state) {
+                    VaultState.NoVault -> UnlockScreen(hasVault = false)
+                    VaultState.Locked -> UnlockScreen(hasVault = true)
+                    is VaultState.Unlocked -> WalletNav(s)
+                }
             }
         }
     }

@@ -41,6 +41,7 @@ fun CategoryScreen(
     val sorted = items.sortedWith(compareByDescending<WalletItem> { it.favorite }.thenBy { it.label.lowercase() })
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = { WalletTopBar(category.title, onBack) },
         floatingActionButton = {
             FloatingActionButton(onClick = onAdd, shape = style.tileShape, containerColor = MaterialTheme.colorScheme.primary) {

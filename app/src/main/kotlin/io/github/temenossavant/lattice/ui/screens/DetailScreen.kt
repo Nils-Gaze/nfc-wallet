@@ -125,6 +125,7 @@ fun DetailScreen(item: WalletItem, onBack: () -> Unit, onEdit: () -> Unit) {
 
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             WalletTopBar(item.category.singular, onBack) {
                 IconButton(onClick = { toggleFavorite() }) {

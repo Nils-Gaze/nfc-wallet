@@ -113,6 +113,7 @@ private fun fields(item: WalletItem): List<Pair<String, String>> = when (item) {
         "Network" to CardNetwork.detect(item.number).display,
         "Cardholder" to item.cardholder,
         "Expires" to PaymentCards.formatExpiry(item.expiryMonth, item.expiryYear),
+        "Security code" to item.securityCode,
         "Issuer" to item.issuer,
     )
     is WalletItem.LoyaltyCard -> listOf("Member" to item.memberName, "Member ID" to item.memberId, "Balance / points" to item.balance)
@@ -243,7 +244,11 @@ fun DetailScreen(
                 SectionLabel("Details")
                 Panel {
                     rows.forEach { (k, v) ->
-                        val shown = if (item is WalletItem.PaymentCard && k == "Card number" && !revealed) PaymentCards.masked(item.number) else v
+                        val shown = when {
+                            item is WalletItem.PaymentCard && k == "Card number" && !revealed -> PaymentCards.masked(item.number)
+                            k == "Security code" && !revealed -> "•".repeat(v.length)
+                            else -> v
+                        }
                         PanelRow(title = shown, subtitle = k, trailing = {
                             IconButton(onClick = { copySensitive(context, k, v) }) { Icon(Icons.Outlined.ContentCopy, "Copy $k") }
                         })

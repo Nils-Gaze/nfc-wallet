@@ -107,7 +107,7 @@ object Importer {
                         id(), name.ifBlank { c.s("brand").ifBlank { "Card" } }, c.s("cardholderName"), c.s("number").filter(Char::isDigit),
                         c.s("expMonth").toIntOrNull()?.takeIf { it in 1..12 },
                         c.s("expYear").toIntOrNull()?.let { if (it < 100) 2000 + it else it },
-                        notes = notes, favorite = fav, updatedAt = now(),
+                        notes = notes, favorite = fav, updatedAt = now(), securityCode = c.s("code").filter(Char::isDigit).take(4),
                     )
                 }
                 4 -> {

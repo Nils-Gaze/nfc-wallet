@@ -54,6 +54,8 @@ sealed class WalletItem {
         override val notes: String = "",
         override val favorite: Boolean = false,
         override val updatedAt: Long = 0,
+        /** Optional security code (CVV/CVC). Stored only if the user enters it. */
+        val securityCode: String = "",
     ) : WalletItem() {
         override val category get() = Category.PAYMENT
     }

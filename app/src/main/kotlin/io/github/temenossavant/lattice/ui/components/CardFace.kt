@@ -128,7 +128,7 @@ fun CardFace(item: WalletItem, modifier: Modifier = Modifier, revealed: Boolean 
                     )
                     Spacer(Modifier.size(6.dp))
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text(item.cardholder.uppercase(), color = Color.White.copy(alpha = .85f), fontSize = 12.sp, fontFamily = mono,
+                        Text(item.cardholder, color = Color.White.copy(alpha = .85f), fontSize = 12.sp, fontFamily = mono,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         val exp = PaymentCards.formatExpiry(item.expiryMonth, item.expiryYear)
                         if (exp.isNotEmpty()) Text(exp, color = Color.White.copy(alpha = .85f), fontSize = 12.sp, fontFamily = FontFamily.Monospace)

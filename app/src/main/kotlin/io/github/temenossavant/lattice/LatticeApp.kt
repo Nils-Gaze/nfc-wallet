@@ -33,6 +33,9 @@ class LatticeApp : Application() {
     /** Item to open once the wallet is unlocked (from a reminder, the widget or the tile). */
     val pendingOpen = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
+    /** Unsaved add/edit form, in memory only. See [io.github.temenossavant.lattice.data.EditDraft]. */
+    @Volatile var editDraft: io.github.temenossavant.lattice.data.EditDraft? = null
+
     override fun onCreate() {
         super.onCreate()
         settings = SettingsStore(this)

@@ -500,6 +500,7 @@ fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
             confirmButton = {
                 TextButton(enabled = pass == "ERASE", onClick = {
                     dialog = Dialog.NONE
+                    app.editDraft = null
                     scope.launch {
                         if (decoy) { app.vault.eraseDecoy(); app.vault.lock() } else {
                             app.autoBackup.disable()

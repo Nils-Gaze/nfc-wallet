@@ -46,9 +46,10 @@ Saving only needs the **public** key, so editing items never prompts you. Readin
 
 - Filling a form in another app needs the same fingerprint/PIN check as opening the wallet, unless the wallet is already open. Autofill reads the cards without unlocking the app itself.
 - Saving a card from a form needs only the public key. The card goes into its own sealed `inbox-*.bin` envelope and is merged (deduplicated by card number) at the next unlock. Nothing about it is readable in the meantime.
-- Lattice ignores forms inside its own app and never fills or stores security codes.
+- Lattice ignores forms inside its own app. It fills a security code only if you stored one yourself, and never saves one from a form.
 - Logins are matched by registrable domain only when the page comes from a known browser package. Inside any other app, the `webDomain` a WebView reports is ignored and matching uses the app's package (a saved `androidapp://` URL, or the first two parts of the package reversed, so `com.github.android` gets `github.com` but `com.evil.github` gets nothing).
 - Autofill never reads from or writes to the decoy wallet.
+- Unsaved add/edit forms are kept in memory only (never on disk) for up to 15 minutes, so an auto-lock mid-way doesn't lose your typing. They reopen only in the same wallet (real or decoy) after you unlock.
 - The autofill unlock prompt uses biometrics or your screen lock; the optional app PIN is not asked there.
 - Android allows one autofill service at a time. Choosing Lattice replaces a password manager's autofill.
 
@@ -77,7 +78,7 @@ Saving only needs the **public** key, so editing items never prompts you. Readin
 
 ## Choices and trade-offs
 
-- **No CVV/CVC field.** The security code proves you hold the physical card, so it shouldn't be stored.
+- **Security code is optional.** The CVV/CVC proves you hold the physical card, so storing it is your choice. It's hidden until you tap Reveal, autofill only fills it if you stored one, and it's never captured from forms you type into.
 - **Biometric enrollment doesn't wipe the key** (`setInvalidatedByBiometricEnrollment(false)`). A wallet that silently loses everything when you add a fingerprint is worse in practice. Your screen lock still gates the key. If you remove the screen lock, Android destroys the key and the vault can't be decrypted. Keep an exported backup.
 - **No cloud backup.** `allowBackup=false` is set and data-extraction rules exclude everything. The hardware key can't move to another phone anyway. Use the passphrase-protected export instead.
 - **Backups** use Argon2id (64 MiB, 3 passes) and AES-256-GCM. The passphrase is the weakest link, so the app requires at least 10 characters.

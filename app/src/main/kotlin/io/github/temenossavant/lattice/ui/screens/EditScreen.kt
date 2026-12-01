@@ -81,6 +81,7 @@ import io.github.temenossavant.lattice.ui.components.singular
 import kotlinx.coroutines.launch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import java.util.UUID
+import io.github.temenossavant.lattice.data.EditDraft
 
 private data class Field(
     val key: String,
@@ -96,7 +97,8 @@ private fun fieldsFor(cat: Category): List<Field> = when (cat) {
         Field("label", "Name on this phone", hint = "e.g. Everyday debit"),
         Field("number", "Card number", KeyboardType.Number),
         Field("expiry", "Expiry (MM/YY)", KeyboardType.Number),
-        Field("cardholder", "Cardholder name", caps = KeyboardCapitalization.Characters),
+        Field("cvv", "Security code (optional)", KeyboardType.NumberPassword, KeyboardCapitalization.None, hint = "3 or 4 digits on the back"),
+        Field("cardholder", "Cardholder name", caps = KeyboardCapitalization.Words),
         Field("issuer", "Bank / issuer", caps = KeyboardCapitalization.Words),
         Field("notes", "Notes", multiline = true),
     )
@@ -153,7 +155,7 @@ private fun toValues(item: WalletItem): Map<String, String> = when (item) {
     is WalletItem.PaymentCard -> mapOf(
         "label" to item.label, "number" to PaymentCards.format(item.number),
         "expiry" to PaymentCards.formatExpiry(item.expiryMonth, item.expiryYear),
-        "cardholder" to item.cardholder, "issuer" to item.issuer, "notes" to item.notes,
+        "cardholder" to item.cardholder, "issuer" to item.issuer, "notes" to item.notes, "cvv" to item.securityCode,
     )
     is WalletItem.LoyaltyCard -> mapOf(
         "label" to item.label, "memberId" to item.memberId, "barcode" to item.barcodeValue,
@@ -196,6 +198,7 @@ private fun build(
             WalletItem.PaymentCard(
                 id, f("label").ifBlank { f("issuer").ifBlank { CardNetwork.detect(number).display } },
                 f("cardholder"), number, exp?.first, exp?.second, f("issuer"), color, photo, f("notes"), favorite, now,
+                securityCode = f("cvv").filter(Char::isDigit).take(4),
             )
         }
         Category.LOYALTY -> WalletItem.LoyaltyCard(
@@ -250,16 +253,22 @@ fun EditScreen(
     val app = LocalApp.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val id = remember { existing?.id ?: UUID.randomUUID().toString() }
+    // Pick up where you left off if the app was closed, locked, or you went to the NFC screen.
+    val draft = remember { app.editDraft?.takeIf { it.matches(existing?.id, category, app.vault.isDecoy) } }
+    val id = remember { draft?.id ?: existing?.id ?: UUID.randomUUID().toString() }
     val values = remember {
         mutableStateMapOf<String, String>().apply {
-            if (existing != null) putAll(toValues(existing)) else if (category == Category.CRYPTO) put("chain", "Bitcoin")
+            when {
+                draft != null -> putAll(draft.values)
+                existing != null -> putAll(toValues(existing))
+                category == Category.CRYPTO -> put("chain", "Bitcoin")
+            }
         }
     }
-    var color by remember { mutableLongStateOf(existing?.color ?: defaultColor(category)) }
+    var color by remember { mutableLongStateOf(draft?.color ?: existing?.color ?: defaultColor(category)) }
     var format by remember {
         mutableStateOf(
-            when (existing) {
+            if (draft != null) draft.format else when (existing) {
                 is WalletItem.LoyaltyCard -> existing.barcodeFormat
                 is WalletItem.Pass -> existing.barcodeFormat
                 else -> if (category == Category.PASS) BarcodeFormat.QR_CODE else BarcodeFormat.CODE_128
@@ -267,7 +276,24 @@ fun EditScreen(
         )
     }
     var saving by remember { mutableStateOf(false) }
-    var photo by remember { mutableStateOf(existing?.photo.orEmpty()) }
+    var photo by remember { mutableStateOf(draft?.photo ?: existing?.photo.orEmpty()) }
+    var finished by remember { mutableStateOf(false) }
+    val leavingForNfc = remember { mutableStateOf(false) }
+    fun saveDraft() {
+        if (!finished) app.editDraft = EditDraft(existing?.id, category, id, values.toMap(), color, photo, format, decoy = app.vault.isDecoy)
+    }
+    // Keep the draft whenever the app goes to the background (auto-lock follows) or this
+    // screen is replaced by the NFC reader; drop it when you leave with Back or Save.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) saveDraft() }
+        lifecycle.addObserver(obs)
+        onDispose {
+            lifecycle.removeObserver(obs)
+            val inBackground = !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+            if (finished) app.editDraft = null else if (inBackground || leavingForNfc.value) saveDraft() else app.editDraft = null
+        }
+    }
     var scanTarget by remember { mutableStateOf("barcode") }
     var showGenerator by remember { mutableStateOf(false) }
     var showPassword by remember { mutableStateOf(false) }
@@ -346,6 +372,8 @@ fun EditScreen(
                     scope.launch {
                         try {
                             app.vault.upsert(preview)
+                            finished = true
+                            app.editDraft = null
                             onSaved(id)
                         } catch (e: Exception) {
                             Toast.makeText(context, "Couldn't save: ${e.message}", Toast.LENGTH_LONG).show()
@@ -367,7 +395,7 @@ fun EditScreen(
 
             if (category == Category.PAYMENT) {
                 Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = onReadCard, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { leavingForNfc.value = true; onReadCard() }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Outlined.Nfc, null)
                     Spacer(Modifier.size(8.dp))
                     Text("Fill in by tapping the card on your phone")
@@ -395,9 +423,14 @@ fun EditScreen(
                 }
                 OutlinedTextField(
                     value = values[fld.key].orEmpty(),
-                    onValueChange = { values[fld.key] = it },
-                    visualTransformation = if (fld.key == "password" && !showPassword) PasswordVisualTransformation() else VisualTransformation.None,
+                    onValueChange = { values[fld.key] = if (fld.key == "cvv") it.filter(Char::isDigit).take(4) else it },
+                    visualTransformation = if ((fld.key == "password" || fld.key == "cvv") && !showPassword) PasswordVisualTransformation() else VisualTransformation.None,
                     trailingIcon = when (fld.key) {
+                        "cvv" -> ({
+                            IconButton(onClick = { showPassword = !showPassword }) {
+                                Icon(if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, "Show security code")
+                            }
+                        })
                         "password" -> ({
                             Row {
                                 IconButton(onClick = { showPassword = !showPassword }) {

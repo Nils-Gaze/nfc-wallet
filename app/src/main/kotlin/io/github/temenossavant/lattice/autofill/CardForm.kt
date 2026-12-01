@@ -36,8 +36,10 @@ data class FormField(
 class CardForm(val packageName: String, val fields: List<FormField>) {
     val hasNumber get() = fields.any { it.kind == CardField.NUMBER }
 
-    /** Fields we're allowed to fill or save (never the security code). */
-    val fillable get() = fields.filter { it.kind != CardField.SECURITY_CODE }
+    /** Fields we fill. The security code is filled only if you chose to store it; it's never saved from forms. */
+    val fillable get() = fields
+
+    private val saveable get() = fields.filter { it.kind != CardField.SECURITY_CODE }
 
     companion object {
         fun parse(structure: AssistStructure): CardForm {
@@ -78,7 +80,7 @@ class CardForm(val packageName: String, val fields: List<FormField>) {
 
     fun saveInfo(): SaveInfo {
         val required = fields.filter { it.kind == CardField.NUMBER }.map { it.id }.toTypedArray()
-        val optional = fillable.filter { it.kind != CardField.NUMBER }.map { it.id }.toTypedArray()
+        val optional = saveable.filter { it.kind != CardField.NUMBER }.map { it.id }.toTypedArray()
         return SaveInfo.Builder(SaveInfo.SAVE_DATA_TYPE_CREDIT_CARD, required)
             .apply { if (optional.isNotEmpty()) setOptionalIds(optional) }
             .build()
@@ -91,7 +93,7 @@ class CardForm(val packageName: String, val fields: List<FormField>) {
         return when (f.kind) {
             CardField.NUMBER -> card.number.takeIf { it.isNotEmpty() }?.let { AutofillValue.forText(it) }
             CardField.HOLDER -> card.cardholder.takeIf { it.isNotBlank() }?.let { AutofillValue.forText(it) }
-            CardField.SECURITY_CODE -> null
+            CardField.SECURITY_CODE -> card.securityCode.takeIf { it.isNotEmpty() }?.let { AutofillValue.forText(it) }
             CardField.EXPIRY_DATE -> if (m == null || y == null) null else when (f.type) {
                 View.AUTOFILL_TYPE_DATE -> AutofillValue.forDate(Calendar.getInstance().apply { clear(); set(y, m - 1, 1) }.timeInMillis)
                 View.AUTOFILL_TYPE_TEXT -> AutofillValue.forText(CardFill.expiryText(m, y, f.maxLength))

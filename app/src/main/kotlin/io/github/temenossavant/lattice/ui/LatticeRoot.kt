@@ -87,6 +87,16 @@ private fun WalletNav(state: VaultState.Unlocked) {
     val items = state.items
     val pendingOpen by app.pendingOpen.collectAsStateWithLifecycle()
 
+    // Reopen an unsaved add/edit form after the app was locked mid-way.
+    LaunchedEffect(Unit) {
+        val d = app.editDraft ?: return@LaunchedEffect
+        if (d.fresh && d.decoy == state.decoy && (d.existingId == null || items.any { it.id == d.existingId })) {
+            nav.navigate(d.route) { launchSingleTop = true }
+        } else if (!d.fresh) {
+            app.editDraft = null
+        }
+    }
+
     // Opened from a reminder, the widget or the quick-settings tile.
     LaunchedEffect(pendingOpen) {
         val id = pendingOpen ?: return@LaunchedEffect

@@ -1,0 +1,20 @@
+Lattice Wallet keeps your payment cards, loyalty and membership cards, tickets, passes, IDs and crypto receive addresses in one encrypted vault on your phone.
+
+<b>Private by design</b>
+<ul>
+<li>No internet permission. Nothing is synced, nothing is tracked.</li>
+<li>Vault key held in your phone's secure hardware (StrongBox or TEE), unlocked with your fingerprint, face or screen lock.</li>
+<li>Hybrid post-quantum encryption: every save is encrypted with AES-256-GCM using a key agreed through X25519 + ML-KEM-768 (NIST FIPS 203).</li>
+<li>Screenshots blocked, auto-lock when you leave the app.</li>
+<li>Encrypted backups protected by a passphrase (Argon2id).</li>
+</ul>
+
+<b>Features</b>
+<ul>
+<li>Show loyalty cards and tickets as barcodes or QR codes at full brightness (QR, Code 128, EAN, UPC, PDF417, Aztec, Data Matrix and more).</li>
+<li>Scan barcodes with the camera.</li>
+<li>Tap a contactless bank card on the phone to fill in its number and expiry.</li>
+<li>Clean card-stack layout with a quick-access carousel, or switch to the Neon theme.</li>
+</ul>
+
+Tap-to-pay at shops is not supported: it requires card-network tokenization services that are not available to free software. Cards are stored for reference.

@@ -1,0 +1,1 @@
+First release: encrypted vault, barcodes and QR codes, NFC card import, Clean and Neon themes, encrypted backups.

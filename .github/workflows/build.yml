@@ -49,4 +49,4 @@ jobs:
           gh release create latest-debug lattice-wallet-debug.apk \
             --prerelease --target "$GITHUB_SHA" \
             --title "Latest test build" \
-            --notes "Debug build of ${GITHUB_SHA::7}. For testing only: signed with the public test key in the repo, not a release key."
+            --notes "Debug build of ${GITHUB_SHA::7}. For testing only: signed with the public test key in the repo, not a release key. Screenshots are allowed in test builds."

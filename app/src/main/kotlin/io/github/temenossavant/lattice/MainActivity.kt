@@ -29,7 +29,10 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // No screenshots, no screen recording, and a blank thumbnail in the recent-apps view.
-        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        // Test (debug) builds allow screenshots so store screenshots and bug reports are possible.
+        if (!io.github.temenossavant.lattice.BuildConfig.DEBUG) {
+            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        }
         enableEdgeToEdge()
         nfc = NfcCardReader(this)
         handleIntent(intent)

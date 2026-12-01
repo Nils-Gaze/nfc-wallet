@@ -9,7 +9,7 @@ from Maven Central or Google's AndroidX repository.
 1. Make sure the release you want to publish is tagged (for example `v1.0.0`) and that
    `versionCode` / `versionName` in `app/build.gradle.kts` match the tag.
 2. Fork <https://gitlab.com/fdroid/fdroiddata> on GitLab.
-3. Copy `fdroid/io.github.temenossavant.lattice.yml` to `metadata/io.github.temenossavant.lattice.yml`
+3. Copy `fdroid/io.github.temenossavant.lattice.yml` (kept in the exact format `fdroid rewritemeta` produces, so no comments) to `metadata/io.github.temenossavant.lattice.yml`
    in your fork.
 4. Optional: check it locally with `fdroid lint io.github.temenossavant.lattice` and
    `fdroid build -v -l io.github.temenossavant.lattice`.

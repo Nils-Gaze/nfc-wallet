@@ -19,7 +19,7 @@ Repo: https://github.com/Nils-Gaze/nfc-wallet.git
 Builds:
   - versionName: 1.0.1
     versionCode: 101
-    commit: FULL_COMMIT_HASH
+    commit: 4f947ed4a0564575b9a5eba331d17889267ad902
     subdir: app
     gradle:
       - yes

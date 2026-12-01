@@ -24,7 +24,7 @@
         android:gravity="center"
         android:maxLines="1"
         android:padding="10dp"
-        android:text="Quick pass"
+        android:text="@string/tile_label"
         android:textColor="#FFE6F7FF"
         android:textSize="15sp"
         android:textStyle="bold" />

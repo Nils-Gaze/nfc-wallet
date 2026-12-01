@@ -62,11 +62,12 @@ class QuickTileService : TileService() {
         qsTile?.apply {
             state = Tile.STATE_INACTIVE
             label = "Quick pass"
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) subtitle = "Lattice Wallet"
+            subtitle = "Lattice Wallet"
             updateTile()
         }
     }
 
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated") // the Intent overload is only used below API 34
     override fun onClick() {
         val i = QuickAccess.intent(this)
         if (Build.VERSION.SDK_INT >= 34) {

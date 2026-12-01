@@ -88,7 +88,7 @@
             </intent-filter>
         </service>
 
-        <!-- Barcode scanner from zxing-android-embedded, locked to portrait. -->
+        <!-- Barcode scanner from zxing-android-embedded, allowed to rotate. -->
         <activity
             android:name="com.journeyapps.barcodescanner.CaptureActivity"
             android:screenOrientation="fullSensor"

@@ -27,7 +27,9 @@ jobs:
       - name: Release build (R8 minify check, unsigned)
         run: ./gradlew --no-daemon :app:assembleRelease
       - name: Lint
-        run: ./gradlew --no-daemon :app:lintDebug
+        run: |
+          ./gradlew --no-daemon :app:lintDebug
+          cat app/build/reports/lint-results-debug.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

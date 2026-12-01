@@ -69,9 +69,8 @@ android {
     lint {
         // Report, don't block the build; the HTML report is uploaded by CI.
         abortOnError = false
-        // Also print findings in the CI log (the HTML report is an artifact).
+        // Also write a text report, which CI prints into the log.
         textReport = true
-        textOutput = file("stdout")
     }
     packaging {
         resources.excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")

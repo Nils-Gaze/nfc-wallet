@@ -2,7 +2,10 @@ package io.github.temenossavant.lattice
 
 import android.app.Application
 import io.github.temenossavant.lattice.core.vault.VaultRepository
+import io.github.temenossavant.lattice.data.AutoBackup
 import io.github.temenossavant.lattice.data.FileVaultStorage
+import io.github.temenossavant.lattice.data.ReminderScheduler
+import io.github.temenossavant.lattice.quick.QuickAccess
 import io.github.temenossavant.lattice.data.SettingsStore
 import io.github.temenossavant.lattice.data.VaultManager
 import io.github.temenossavant.lattice.security.KeystoreSealer
@@ -19,14 +22,29 @@ class LatticeApp : Application() {
         private set
     lateinit var settings: SettingsStore
         private set
+    lateinit var autoBackup: AutoBackup
+        private set
+    lateinit var reminders: ReminderScheduler
+        private set
 
     /** Set just before we launch our own helper screens (scanner, file picker) so leaving the app for them doesn't lock it. */
     @Volatile var suppressNextLock = false
+
+    /** Item to open once the wallet is unlocked (from a reminder, the widget or the tile). */
+    val pendingOpen = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
     override fun onCreate() {
         super.onCreate()
         settings = SettingsStore(this)
         sealer = KeystoreSealer()
-        vault = VaultManager(VaultRepository(FileVaultStorage(File(filesDir, "vault")), sealer), sealer)
+        val storage = FileVaultStorage(File(filesDir, "vault"))
+        vault = VaultManager(VaultRepository(storage, sealer), VaultRepository(storage, sealer, prefix = "decoy-"), sealer)
+        autoBackup = AutoBackup(this, settings)
+        reminders = ReminderScheduler(this, settings)
+        vault.onRealVaultChanged = { items ->
+            autoBackup.schedule(items)
+            reminders.reschedule(items)
+            QuickAccess.refresh(this)
+        }
     }
 }

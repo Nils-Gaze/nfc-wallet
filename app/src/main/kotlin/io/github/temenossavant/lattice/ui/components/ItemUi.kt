@@ -4,9 +4,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.ConfirmationNumber
 import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Loyalty
 import androidx.compose.material.icons.outlined.Toll
 import androidx.compose.ui.graphics.vector.ImageVector
+import io.github.temenossavant.lattice.core.autofill.LoginMatcher
 import io.github.temenossavant.lattice.core.card.CardNetwork
 import io.github.temenossavant.lattice.core.card.PaymentCards
 import io.github.temenossavant.lattice.core.model.BarcodeFormat
@@ -16,6 +19,8 @@ import io.github.temenossavant.lattice.core.model.WalletItem
 val Category.icon: ImageVector
     get() = when (this) {
         Category.PAYMENT -> Icons.Outlined.CreditCard
+        Category.LOGIN -> Icons.Outlined.Key
+        Category.NOTE -> Icons.Outlined.Description
         Category.LOYALTY -> Icons.Outlined.Loyalty
         Category.PASS -> Icons.Outlined.ConfirmationNumber
         Category.ID -> Icons.Outlined.Badge
@@ -25,6 +30,8 @@ val Category.icon: ImageVector
 val Category.singular: String
     get() = when (this) {
         Category.PAYMENT -> "Payment card"
+        Category.LOGIN -> "Login or 2FA code"
+        Category.NOTE -> "Secure note"
         Category.LOYALTY -> "Loyalty card"
         Category.PASS -> "Ticket or pass"
         Category.ID -> "ID or document"
@@ -38,6 +45,9 @@ fun WalletItem.subtitle(): String = when (this) {
     is WalletItem.Pass -> listOf(issuer, seat).filter { it.isNotBlank() }.joinToString(" · ")
     is WalletItem.IdDocument -> documentType.ifBlank { "Document" }
     is WalletItem.CryptoAddress -> chain
+    is WalletItem.Login -> listOf(username, urls.firstOrNull()?.let { LoginMatcher.registrableDomain(it) }.orEmpty())
+        .filter { it.isNotBlank() }.joinToString(" · ").ifBlank { if (totp.isNotBlank()) "2FA code" else "Login" }
+    is WalletItem.Note -> text.lineSequence().firstOrNull { it.isNotBlank() }?.take(60).orEmpty()
 }
 
 /** (value, format) to render as a barcode, if any. */

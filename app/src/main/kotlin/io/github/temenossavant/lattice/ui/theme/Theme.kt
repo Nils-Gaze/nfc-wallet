@@ -18,6 +18,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.lerp
+import io.github.temenossavant.lattice.data.Accent
 import io.github.temenossavant.lattice.data.ThemeMode
 
 /** Extra look-and-feel knobs that Material's ColorScheme doesn't cover. */
@@ -117,7 +119,7 @@ private fun typography(heading: FontFamily, neon: Boolean): Typography {
 }
 
 @Composable
-fun LatticeTheme(mode: ThemeMode, content: @Composable () -> Unit) {
+fun LatticeTheme(mode: ThemeMode, accent: Accent = Accent.DEFAULT, content: @Composable () -> Unit) {
     val systemDark = isSystemInDarkTheme()
     val neon = mode == ThemeMode.NEON
     val dark = when (mode) {
@@ -125,17 +127,29 @@ fun LatticeTheme(mode: ThemeMode, content: @Composable () -> Unit) {
         ThemeMode.LIGHT -> false
         ThemeMode.DARK, ThemeMode.NEON -> true
     }
-    val scheme: ColorScheme = when {
+    val baseScheme: ColorScheme = when {
         neon -> Neon
         dark -> CleanDark
         else -> CleanLight
+    }
+    val a1 = Color(accent.primary)
+    val a2 = Color(accent.secondary)
+    val scheme = when {
+        accent == Accent.DEFAULT -> baseScheme
+        neon -> baseScheme.copy(primary = a1, onPrimary = Color(0xFF0A0A10), onPrimaryContainer = a1, secondary = a2)
+        dark -> baseScheme.copy(primary = a1, onPrimary = Color(0xFF0A0A10), primaryContainer = lerp(a1, Color.Black, 0.7f), onPrimaryContainer = lerp(a1, Color.White, 0.6f))
+        // Bright accents get darkened on a white background so text stays readable.
+        else -> lerp(a1, Color.Black, 0.35f).let { p ->
+            baseScheme.copy(primary = p, onPrimary = Color.White, primaryContainer = lerp(a1, Color.White, 0.8f), onPrimaryContainer = lerp(a1, Color.Black, 0.6f))
+        }
     }
     val style = if (neon) {
         WalletStyle(
             neon = true, dark = true,
             cardShape = CutCornerShape(topEnd = 22.dp, bottomStart = 22.dp, topStart = 4.dp, bottomEnd = 4.dp),
             tileShape = CutCornerShape(topEnd = 14.dp, bottomStart = 14.dp),
-            glowA = NeonCyan, glowB = NeonMagenta,
+            glowA = if (accent == Accent.DEFAULT) NeonCyan else a1,
+            glowB = if (accent == Accent.DEFAULT) NeonMagenta else a2,
             headingFont = FontFamily.Monospace,
             scanlines = true,
         )

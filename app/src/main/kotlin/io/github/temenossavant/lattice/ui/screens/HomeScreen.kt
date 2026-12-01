@@ -24,7 +24,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Nfc
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,13 +65,18 @@ import io.github.temenossavant.lattice.ui.theme.LocalWalletStyle
 @Composable
 fun HomeScreen(
     items: List<WalletItem>,
+    decoy: Boolean,
     onOpenItem: (String) -> Unit,
     onOpenCategory: (Category) -> Unit,
     onAdd: (Category) -> Unit,
     onTapCard: () -> Unit,
+    onImport: () -> Unit,
+    onReceive: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val app = LocalApp.current
+    // A decoy wallet must look identical to the real one, so `decoy` changes nothing visible.
+    @Suppress("UNUSED_VARIABLE") val isDecoy = decoy
     val style = LocalWalletStyle.current
     var showAdd by remember { mutableStateOf(false) }
     // Quick access: favourites first, then payment cards, like the top of a physical wallet.
@@ -164,6 +171,12 @@ fun HomeScreen(
                 Text("Add to wallet", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(8.dp))
                 SheetRow(Icons.Outlined.Nfc, "Tap a contactless card", "Read the number and expiry from your physical card") {
                     showAdd = false; onTapCard()
+                }
+                SheetRow(Icons.Outlined.FileDownload, "Import from another app", "Bitwarden, KeePass, 1Password, Chrome, Aegis and more") {
+                    showAdd = false; onImport()
+                }
+                SheetRow(Icons.Outlined.QrCodeScanner, "Receive from a Lattice user", "Post-quantum encrypted, by QR code") {
+                    showAdd = false; onReceive()
                 }
                 Category.entries.forEach { cat ->
                     SheetRow(cat.icon, cat.singular, null) { showAdd = false; onAdd(cat) }

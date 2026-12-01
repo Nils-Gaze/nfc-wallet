@@ -50,7 +50,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import com.journeyapps.barcodescanner.ScanContract
+import io.github.temenossavant.lattice.core.model.photo
+import io.github.temenossavant.lattice.core.otp.Totp
+import io.github.temenossavant.lattice.core.passwords.PasswordGenerator
+import io.github.temenossavant.lattice.ui.components.Photos
 import com.journeyapps.barcodescanner.ScanOptions
 import io.github.temenossavant.lattice.core.card.CardNetwork
 import io.github.temenossavant.lattice.core.card.PaymentCards
@@ -117,6 +129,18 @@ private fun fieldsFor(cat: Category): List<Field> = when (cat) {
         Field("expires", "Expiry date"),
         Field("notes", "Notes", multiline = true),
     )
+    Category.LOGIN -> listOf(
+        Field("label", "Name", hint = "e.g. Email", caps = KeyboardCapitalization.Words),
+        Field("username", "Username or email", KeyboardType.Email, KeyboardCapitalization.None),
+        Field("password", "Password", KeyboardType.Password, KeyboardCapitalization.None),
+        Field("urls", "Website(s)", KeyboardType.Uri, KeyboardCapitalization.None, hint = "example.com, one per line", multiline = true),
+        Field("totp", "2FA secret (optional)", caps = KeyboardCapitalization.None, hint = "Scan the QR or paste the setup key"),
+        Field("notes", "Notes", multiline = true),
+    )
+    Category.NOTE -> listOf(
+        Field("label", "Title", caps = KeyboardCapitalization.Sentences),
+        Field("text", "Note", multiline = true),
+    )
     Category.CRYPTO -> listOf(
         Field("label", "Label", hint = "e.g. Cold storage"),
         Field("chain", "Network", caps = KeyboardCapitalization.Words, hint = "Bitcoin, Lightning, Monero…"),
@@ -144,6 +168,11 @@ private fun toValues(item: WalletItem): Map<String, String> = when (item) {
         "issuer" to item.issuer, "dob" to item.dateOfBirth, "issued" to item.issueDate, "expires" to item.expiryDate, "notes" to item.notes,
     )
     is WalletItem.CryptoAddress -> mapOf("label" to item.label, "chain" to item.chain, "address" to item.address, "notes" to item.notes)
+    is WalletItem.Login -> mapOf(
+        "label" to item.label, "username" to item.username, "password" to item.password,
+        "urls" to item.urls.joinToString("\n"), "totp" to item.totp, "notes" to item.notes,
+    )
+    is WalletItem.Note -> mapOf("label" to item.label, "text" to item.text)
 }
 
 private fun parseExpiry(s: String): Pair<Int, Int>? {
@@ -156,6 +185,7 @@ private fun parseExpiry(s: String): Pair<Int, Int>? {
 
 private fun build(
     cat: Category, id: String, v: Map<String, String>, color: Long, format: BarcodeFormat?, favorite: Boolean,
+    photo: String = "", existing: WalletItem? = null,
 ): WalletItem {
     fun f(k: String) = v[k].orEmpty().trim()
     val now = System.currentTimeMillis()
@@ -165,21 +195,33 @@ private fun build(
             val number = f("number").filter(Char::isDigit)
             WalletItem.PaymentCard(
                 id, f("label").ifBlank { f("issuer").ifBlank { CardNetwork.detect(number).display } },
-                f("cardholder"), number, exp?.first, exp?.second, f("issuer"), color, f("notes"), favorite, now,
+                f("cardholder"), number, exp?.first, exp?.second, f("issuer"), color, photo, f("notes"), favorite, now,
             )
         }
         Category.LOYALTY -> WalletItem.LoyaltyCard(
             id, f("label").ifBlank { "Loyalty card" }, f("memberName"), f("memberId"), f("barcode"), format, f("balance"),
-            color, f("notes"), favorite, now,
+            color, photo, f("notes"), favorite, now,
         )
         Category.PASS -> WalletItem.Pass(
             id, f("label").ifBlank { "Pass" }, f("issuer"), f("holder"), f("from"), f("until"), f("seat"), f("barcode"), format,
-            color, f("notes"), favorite, now,
+            color, photo, f("notes"), favorite, now,
         )
         Category.ID -> WalletItem.IdDocument(
             id, f("label").ifBlank { f("docType").ifBlank { "Document" } }, f("docType"), f("fullName"), f("docNumber"),
-            f("issuer"), f("dob"), f("issued"), f("expires"), color, f("notes"), favorite, now,
+            f("issuer"), f("dob"), f("issued"), f("expires"), color, photo, f("notes"), favorite, now,
         )
+        Category.LOGIN -> {
+            val old = existing as? WalletItem.Login
+            val pw = v["password"].orEmpty() // passwords are not trimmed: spaces can be part of them
+            val history = if (old != null && old.password.isNotEmpty() && old.password != pw) (listOf(old.password) + old.passwordHistory).take(5) else old?.passwordHistory.orEmpty()
+            val urls = f("urls").split('\n', ',').map { it.trim() }.filter { it.isNotEmpty() }
+                .map { if ("://" in it) it else "https://$it" }
+            WalletItem.Login(
+                id, f("label").ifBlank { urls.firstOrNull()?.let { io.github.temenossavant.lattice.core.autofill.LoginMatcher.registrableDomain(it) } ?: f("username").ifBlank { "Login" } },
+                f("username"), pw, urls, f("totp"), color, f("notes"), favorite, now, history,
+            )
+        }
+        Category.NOTE -> WalletItem.Note(id, f("label").ifBlank { f("text").lineSequence().firstOrNull()?.take(40) ?: "Note" }, v["text"].orEmpty(), color, "", favorite, now)
         Category.CRYPTO -> WalletItem.CryptoAddress(
             id, f("label").ifBlank { f("chain") }, f("chain").ifBlank { "Bitcoin" }, f("address"), color, f("notes"), favorite, now,
         )
@@ -192,6 +234,8 @@ private fun defaultColor(cat: Category) = when (cat) {
     Category.PASS -> 0xFF7C3AED
     Category.ID -> 0xFF334155
     Category.CRYPTO -> 0xFFB45309
+    Category.LOGIN -> 0xFF2F5BFF
+    Category.NOTE -> 0xFF475569
 }
 
 @Composable
@@ -223,6 +267,10 @@ fun EditScreen(
         )
     }
     var saving by remember { mutableStateOf(false) }
+    var photo by remember { mutableStateOf(existing?.photo.orEmpty()) }
+    var scanTarget by remember { mutableStateOf("barcode") }
+    var showGenerator by remember { mutableStateOf(false) }
+    var showPassword by remember { mutableStateOf(false) }
 
     // Data that just came in from a contactless card read.
     LaunchedEffect(pendingNfc.value) {
@@ -238,7 +286,17 @@ fun EditScreen(
 
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         val text = result.contents ?: return@rememberLauncherForActivityResult
-        if (category == Category.CRYPTO) {
+        if (scanTarget == "totp") {
+            if (Totp.parse(text) != null) {
+                values["totp"] = text
+                Totp.parse(text)?.let { spec ->
+                    if (values["label"].isNullOrBlank() && spec.issuer.isNotBlank()) values["label"] = spec.issuer
+                    if (values["username"].isNullOrBlank() && spec.account.isNotBlank()) values["username"] = spec.account
+                }
+            } else {
+                Toast.makeText(context, "That QR isn't a 2FA setup code", Toast.LENGTH_LONG).show()
+            }
+        } else if (category == Category.CRYPTO) {
             // Accept "bitcoin:addr?amount=..." URIs.
             values["address"] = text.substringAfter(':', text).substringBefore('?')
         } else {
@@ -248,7 +306,23 @@ fun EditScreen(
         }
     }
 
-    fun launchScan() {
+    val photoBitmapLoaded: (android.graphics.Bitmap?) -> Unit = { bmp ->
+        if (bmp != null) {
+            photo = Photos.encode(bmp)
+            color = Photos.dominantColor(bmp)
+        }
+    }
+    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { photoBitmapLoaded(it) }
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) photoBitmapLoaded(
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
+            }.getOrNull(),
+        )
+    }
+
+    fun launchScan(target: String = "barcode") {
+        scanTarget = target
         app.suppressNextLock = true
         scanner.launch(
             ScanOptions()
@@ -259,7 +333,7 @@ fun EditScreen(
         )
     }
 
-    val preview = build(category, id, values, color, format, existing?.favorite ?: false)
+    val preview = build(category, id, values, color, format, existing?.favorite ?: false, photo, existing)
     val numberDigits = values["number"].orEmpty().filter(Char::isDigit)
 
     Scaffold(
@@ -315,11 +389,26 @@ fun EditScreen(
                         "This number fails the card checksum. Double-check it."
                     fld.key == "expiry" && values["expiry"].orEmpty().isNotBlank() && parseExpiry(values["expiry"].orEmpty()) == null ->
                         "Use MM/YY"
+                    fld.key == "totp" && values["totp"].orEmpty().isNotBlank() && Totp.parse(values["totp"].orEmpty()) == null ->
+                        "That isn't a valid 2FA secret"
                     else -> null
                 }
                 OutlinedTextField(
                     value = values[fld.key].orEmpty(),
                     onValueChange = { values[fld.key] = it },
+                    visualTransformation = if (fld.key == "password" && !showPassword) PasswordVisualTransformation() else VisualTransformation.None,
+                    trailingIcon = when (fld.key) {
+                        "password" -> ({
+                            Row {
+                                IconButton(onClick = { showPassword = !showPassword }) {
+                                    Icon(if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, "Show password")
+                                }
+                                IconButton(onClick = { showGenerator = true }) { Icon(Icons.Outlined.AutoAwesome, "Generate a password") }
+                            }
+                        })
+                        "totp" -> ({ IconButton(onClick = { launchScan("totp") }) { Icon(Icons.Outlined.QrCodeScanner, "Scan 2FA QR code") } })
+                        else -> null
+                    },
                     label = { Text(fld.label) },
                     placeholder = fld.hint?.let { h -> { Text(h) } },
                     singleLine = !fld.multiline,
@@ -345,6 +434,26 @@ fun EditScreen(
                 }
             }
 
+            if (category == Category.LOGIN && values["password"].orEmpty().isNotEmpty()) {
+                val st = PasswordGenerator.strength(values["password"].orEmpty())
+                Text("Password strength: ${st.label}", style = MaterialTheme.typography.bodySmall,
+                    color = if (st == PasswordGenerator.Strength.WEAK) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            if (category in setOf(Category.PAYMENT, Category.LOYALTY, Category.PASS, Category.ID)) {
+                SectionLabel("Card photo")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { app.suppressNextLock = true; takePhoto.launch(null) }) { Text("Take photo") }
+                    OutlinedButton(onClick = {
+                        app.suppressNextLock = true
+                        pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }) { Text("Choose") }
+                    if (photo.isNotEmpty()) TextButton(onClick = { photo = "" }) { Text("Remove") }
+                }
+                Text("The card colour is picked from the photo automatically. Photos stay inside the encrypted vault.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
             SectionLabel("Colour")
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(CardColors) { c ->
@@ -368,4 +477,47 @@ fun EditScreen(
             }
         }
     }
+
+    if (showGenerator) {
+        GeneratorDialog(onDismiss = { showGenerator = false }, onUse = { values["password"] = it; showPassword = true; showGenerator = false })
+    }
+}
+
+@Composable
+private fun GeneratorDialog(onDismiss: () -> Unit, onUse: (String) -> Unit) {
+    var length by remember { mutableStateOf(20f) }
+    var symbols by remember { mutableStateOf(true) }
+    var memorable by remember { mutableStateOf(false) }
+    var seed by remember { mutableStateOf(0) }
+    val pw = remember(length, symbols, memorable, seed) {
+        if (memorable) PasswordGenerator.memorable(4)
+        else PasswordGenerator.random(PasswordGenerator.Options(length = length.toInt(), symbols = symbols))
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Generate password") },
+        text = {
+            Column {
+                Text(pw, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.fillMaxWidth().clickable { seed++ }.padding(vertical = 8.dp))
+                Text("Strength: ${PasswordGenerator.strength(pw).label} · tap to regenerate", style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(selected = !memorable, onClick = { memorable = false }, label = { Text("Random") })
+                    Spacer(Modifier.size(8.dp))
+                    FilterChip(selected = memorable, onClick = { memorable = true }, label = { Text("Memorable") })
+                }
+                if (!memorable) {
+                    Text("Length: ${length.toInt()}")
+                    androidx.compose.material3.Slider(value = length, onValueChange = { length = it }, valueRange = 12f..64f)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(checked = symbols, onCheckedChange = { symbols = it })
+                        Text("Symbols (!@#…)")
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onUse(pw) }) { Text("Use it") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

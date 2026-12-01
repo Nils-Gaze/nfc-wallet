@@ -1,5 +1,6 @@
 package io.github.temenossavant.lattice
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -7,7 +8,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.temenossavant.lattice.data.ReminderScheduler
 import io.github.temenossavant.lattice.nfc.NfcCardReader
+import io.github.temenossavant.lattice.quick.QuickAccess
 import io.github.temenossavant.lattice.ui.LatticeRoot
 import io.github.temenossavant.lattice.ui.theme.LatticeTheme
 import kotlinx.coroutines.Job
@@ -29,10 +32,24 @@ class MainActivity : FragmentActivity() {
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
         nfc = NfcCardReader(this)
+        handleIntent(intent)
         setContent {
             val theme by app.settings.theme.collectAsStateWithLifecycle()
-            LatticeTheme(theme) { LatticeRoot(app) }
+            val accent by app.settings.accent.collectAsStateWithLifecycle()
+            LatticeTheme(theme, accent) { LatticeRoot(app) }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    /** Reminder notifications, the widget and the tile ask to open a specific item. */
+    private fun handleIntent(i: Intent?) {
+        i ?: return
+        i.getStringExtra(ReminderScheduler.EXTRA_ITEM)?.let { app.pendingOpen.value = it }
+        if (i.action == QuickAccess.ACTION_QUICK) app.pendingOpen.value = app.settings.quickItemId ?: ""
     }
 
     override fun onStart() {

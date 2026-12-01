@@ -1,5 +1,11 @@
 package io.github.temenossavant.lattice.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -14,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import io.github.temenossavant.lattice.core.card.CardNetwork
 import io.github.temenossavant.lattice.core.card.PaymentCards
 import io.github.temenossavant.lattice.core.model.WalletItem
+import io.github.temenossavant.lattice.core.model.photo
 import io.github.temenossavant.lattice.ui.theme.LocalWalletStyle
 
 /** ID-1 card ratio (85.60 × 53.98 mm). */
@@ -43,6 +52,13 @@ const val CARD_RATIO = 1.586f
 @Composable
 fun CardFace(item: WalletItem, modifier: Modifier = Modifier, revealed: Boolean = false) {
     val style = LocalWalletStyle.current
+    val photo = remember(item.photo) { Photos.decode(item.photo) }
+    // Neon: a slow diagonal light sweep across the card.
+    val sweep = if (style.neon) {
+        rememberInfiniteTransition(label = "shimmer").animateFloat(
+            -0.6f, 1.6f, infiniteRepeatable(tween(3600, delayMillis = 1400, easing = LinearEasing)), label = "sweep",
+        ).value
+    } else 0f
     val base = Color(item.color)
     val deep = lerp(base, Color.Black, if (style.neon) 0.65f else 0.35f)
     val shape = style.cardShape
@@ -61,6 +77,15 @@ fun CardFace(item: WalletItem, modifier: Modifier = Modifier, revealed: Boolean 
             .background(Brush.linearGradient(listOf(lerp(base, Color.White, 0.08f), deep), Offset.Zero, Offset.Infinite))
             .drawWithContent {
                 drawContent()
+                if (style.neon) {
+                    val w = size.width
+                    drawRect(
+                        Brush.linearGradient(
+                            listOf(Color.Transparent, style.glowA.copy(alpha = 0.16f), Color.White.copy(alpha = 0.10f), Color.Transparent),
+                            start = Offset(w * sweep - w * 0.3f, 0f), end = Offset(w * sweep + w * 0.3f, size.height),
+                        ),
+                    )
+                }
                 if (style.scanlines) {
                     val step = 3.dp.toPx()
                     var y = 0f
@@ -77,6 +102,11 @@ fun CardFace(item: WalletItem, modifier: Modifier = Modifier, revealed: Boolean 
                 }
             },
     ) {
+        if (photo != null) {
+            Image(photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            // Darken the bottom so the text on top stays readable.
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .15f), Color.Black.copy(alpha = .65f)))))
+        }
         val mono = if (style.neon) FontFamily.Monospace else FontFamily.Default
         Column(Modifier.fillMaxSize().padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -106,6 +136,14 @@ fun CardFace(item: WalletItem, modifier: Modifier = Modifier, revealed: Boolean 
                         Text(CardNetwork.detect(item.number).display.uppercase(), color = Color.White, fontWeight = FontWeight.Bold,
                             fontSize = 13.sp, fontFamily = mono)
                     }
+                }
+                is WalletItem.Login -> {
+                    Text(item.username.ifBlank { "—" }, color = Color.White, fontFamily = mono, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (revealed) item.password else "•".repeat(minOf(12, maxOf(8, item.password.length))),
+                        color = Color.White.copy(alpha = .85f), fontFamily = FontFamily.Monospace, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(item.subtitle(), color = Color.White.copy(alpha = .7f), fontFamily = mono, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 else -> {
                     Text(item.subtitle(), color = Color.White.copy(alpha = .9f), fontFamily = mono, fontSize = 15.sp,

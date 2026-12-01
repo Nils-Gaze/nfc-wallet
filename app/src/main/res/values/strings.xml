@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Lattice Wallet</string>
+    <string name="widget_description">One tap to your quick-access pass (asks for your fingerprint first)</string>
+    <string name="tile_label">Quick pass</string>
 </resources>

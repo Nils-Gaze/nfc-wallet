@@ -18,6 +18,12 @@ import kotlinx.coroutines.launch
 
 /** Invisible screen the autofill framework opens when you pick "Unlock to fill" on a locked wallet. */
 class AutofillAuthActivity : FragmentActivity() {
+    companion object {
+        const val EXTRA_MODE = "mode"
+        const val MODE_CARD = "card"
+        const val MODE_LOGIN = "login"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
@@ -29,25 +35,35 @@ class AutofillAuthActivity : FragmentActivity() {
             intent.getParcelableExtra(AutofillManager.EXTRA_ASSIST_STRUCTURE)
         }
         if (structure == null) return cancel()
-        val form = CardForm.parse(structure)
+        val login = intent.getStringExtra(EXTRA_MODE) == MODE_LOGIN
         val app = application as LatticeApp
 
         lifecycleScope.launch {
-            when (val r = Biometrics.authenticate(this@AutofillAuthActivity, "Fill a card", "Unlock Lattice Wallet")) {
+            when (val r = Biometrics.authenticate(this@AutofillAuthActivity, if (login) "Fill a password" else "Fill a card", "Unlock Lattice Wallet")) {
                 AuthResult.Success -> {}
                 is AuthResult.Error -> { Toast.makeText(this@AutofillAuthActivity, r.message, Toast.LENGTH_SHORT).show(); return@launch cancel() }
                 AuthResult.Cancelled -> return@launch cancel()
             }
-            val cards = try {
-                app.vault.readItemsOnce().filterIsInstance<WalletItem.PaymentCard>()
+            val items = try {
+                app.vault.readItemsOnce()
             } catch (e: Exception) {
                 Toast.makeText(this@AutofillAuthActivity, "Couldn't open the vault", Toast.LENGTH_SHORT).show()
                 return@launch cancel()
             }
-            if (cards.isEmpty()) {
-                Toast.makeText(this@AutofillAuthActivity, "No payment cards in Lattice Wallet yet", Toast.LENGTH_SHORT).show()
+            val response = if (login) {
+                val form = LoginForm.parse(structure)
+                if (form.matches(items).isEmpty()) {
+                    Toast.makeText(this@AutofillAuthActivity, "No saved login for this app or site", Toast.LENGTH_SHORT).show()
+                }
+                form.response(this@AutofillAuthActivity, items) ?: return@launch cancel()
+            } else {
+                val cards = items.filterIsInstance<WalletItem.PaymentCard>()
+                if (cards.isEmpty()) {
+                    Toast.makeText(this@AutofillAuthActivity, "No payment cards in Lattice Wallet yet", Toast.LENGTH_SHORT).show()
+                }
+                CardForm.parse(structure).responseWithCards(this@AutofillAuthActivity, cards)
             }
-            val reply = Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, form.responseWithCards(this@AutofillAuthActivity, cards))
+            val reply = Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, response)
             setResult(Activity.RESULT_OK, reply)
             finish()
         }

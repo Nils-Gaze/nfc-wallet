@@ -4,7 +4,16 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +23,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.Dialpad
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
@@ -28,6 +44,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,7 +62,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.temenossavant.lattice.core.crypto.CryptoFormatException
+import io.github.temenossavant.lattice.core.crypto.PinHasher
+import io.github.temenossavant.lattice.data.Accent
+import io.github.temenossavant.lattice.data.RecoveryKit
+import io.github.temenossavant.lattice.data.VaultState
 import io.github.temenossavant.lattice.data.LockDelay
 import io.github.temenossavant.lattice.data.ThemeMode
 import io.github.temenossavant.lattice.ui.LocalApp
@@ -56,12 +76,14 @@ import io.github.temenossavant.lattice.ui.components.WalletTopBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.DateFormat
 import java.time.LocalDate
+import java.util.Date
 
-private enum class Dialog { NONE, EXPORT_PASS, IMPORT_PASS, ERASE, PAYMENTS, CRYPTO_INFO }
+private enum class Dialog { NONE, EXPORT_PASS, AUTO_PASS, SET_PIN, SET_DURESS, ERASE, PAYMENTS, CRYPTO_INFO }
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
     val app = LocalApp.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -72,7 +94,13 @@ fun SettingsScreen(onBack: () -> Unit) {
     var pass by remember { mutableStateOf("") }
     var pass2 by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var importUri by remember { mutableStateOf<Uri?>(null) }
+    val accent by app.settings.accent.collectAsStateWithLifecycle()
+    val vaultState by app.vault.state.collectAsStateWithLifecycle()
+    val decoy = (vaultState as? VaultState.Unlocked)?.decoy == true
+    val items = (vaultState as? VaultState.Unlocked)?.items.orEmpty()
+    // Settings are plain prefs, so bump this to re-read them after a change.
+    var rev by remember { mutableStateOf(0) }
+    var treeUri by remember { mutableStateOf<Uri?>(null) }
     var exportPass by remember { mutableStateOf<CharArray?>(null) }
 
     fun toast(s: String) = Toast.makeText(context, s, Toast.LENGTH_LONG).show()
@@ -95,9 +123,21 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
         }
     }
-    val openDoc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) { importUri = uri; pass = ""; dialog = Dialog.IMPORT_PASS }
+    val pickTree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) { treeUri = uri; pass = ""; pass2 = ""; dialog = Dialog.AUTO_PASS }
     }
+    val savePdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { RecoveryKit.write(it, app.autoBackup.folderName()) }
+                }
+            }.onSuccess { toast("Recovery kit saved. Print it, write your passphrase on it, and keep it somewhere safe.") }
+                .onFailure { toast("Couldn't save: ${it.message}") }
+        }
+    }
+    val askNotif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground, topBar = { WalletTopBar("Settings", onBack) }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 40.dp)) {
@@ -107,6 +147,20 @@ fun SettingsScreen(onBack: () -> Unit) {
                     PanelRow(t.title, t.subtitle, onClick = { app.settings.setTheme(t) }, trailing = {
                         RadioButton(selected = theme == t, onClick = { app.settings.setTheme(t) })
                     })
+                }
+                PanelRow("Accent colour", accent.title, Icons.Outlined.Palette)
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Accent.entries.forEach { a ->
+                        val c = if (a == Accent.DEFAULT) MaterialTheme.colorScheme.surfaceVariant else Color(a.primary)
+                        val ring = if (a == accent) MaterialTheme.colorScheme.onSurface else Color.Transparent
+                        Box(
+                            Modifier.size(34.dp).clip(CircleShape).border(2.dp, ring, CircleShape).padding(4.dp)
+                                .clip(CircleShape).background(c).clickable { app.settings.setAccent(a) },
+                        )
+                    }
                 }
             }
 
@@ -121,9 +175,9 @@ fun SettingsScreen(onBack: () -> Unit) {
                 PanelRow(
                     if (enabled) "Lattice is your autofill service" else "Use Lattice for autofill",
                     if (enabled) {
-                        "Card fields in other apps show your saved cards, and new cards you type get an offer to save them."
+                        "Login and card fields in other apps and browsers show your saved items, and new ones you type get an offer to save them."
                     } else {
-                        "Fill card details in other apps and browsers, and get asked to save new cards. Android allows one autofill service at a time, so this replaces your current one (for example a password manager)."
+                        "Fill passwords, 2FA codes and card details in other apps and browsers, and get asked to save new ones. Android allows one autofill service at a time, so this replaces your current one."
                     },
                     Icons.Outlined.CreditCard,
                     onClick = if (enabled || afm?.isAutofillSupported != true) null else ({
@@ -173,14 +227,118 @@ fun SettingsScreen(onBack: () -> Unit) {
                 PanelRow("Screen privacy", "Screenshots and screen recording are blocked, and the app is blank in Recents.", Icons.Outlined.Info)
             }
 
+            SectionLabel("App PIN")
+            Panel {
+                rev.let { }
+                val pinOn = app.settings.pinEnabled
+                if (decoy) {
+                    PanelRow("App PIN is on", "Asked before your fingerprint, face or screen lock.", Icons.Outlined.Dialpad)
+                } else {
+                    PanelRow(
+                        if (pinOn) "Change app PIN" else "Set an app PIN",
+                        "Asked before your fingerprint, face or screen lock. 4 to 12 digits. 5 wrong tries add a wait.",
+                        Icons.Outlined.Dialpad,
+                        onClick = { pass = ""; pass2 = ""; dialog = Dialog.SET_PIN },
+                    )
+                    if (pinOn) {
+                        val duressOn = app.settings.duressHash != null
+                        PanelRow(
+                            if (duressOn) "Change panic PIN" else "Set a panic PIN",
+                            "If someone forces you to unlock, enter this PIN instead. It opens a separate decoy wallet that looks normal. Put a few harmless cards in it.",
+                            Icons.Outlined.Warning,
+                            onClick = { pass = ""; pass2 = ""; dialog = Dialog.SET_DURESS },
+                        )
+                        if (duressOn) PanelRow("Remove panic PIN", "Also deletes the decoy wallet", onClick = {
+                            app.settings.duressHash = null
+                            scope.launch { app.vault.eraseDecoy() }
+                            rev++
+                        })
+                        PanelRow("Turn off app PIN", "Also removes the panic PIN and decoy wallet", onClick = {
+                            app.settings.pinSalt = null; app.settings.pinHash = null; app.settings.duressHash = null
+                            scope.launch { app.vault.eraseDecoy() }
+                            rev++
+                            toast("App PIN turned off")
+                        })
+                    }
+                }
+            }
+
             SectionLabel("Backup")
             Panel {
-                PanelRow("Export encrypted backup", "A .lattice file protected by a passphrase (Argon2id + AES-256)", Icons.Outlined.FileUpload,
-                    onClick = { pass = ""; pass2 = ""; dialog = Dialog.EXPORT_PASS })
-                PanelRow("Import backup", "Adds items from a .lattice file", Icons.Outlined.FileDownload, onClick = {
+                rev.let { }
+                val autoOn = app.settings.autoBackupEnabled
+                if (autoOn && !decoy) {
+                    val last = app.settings.lastBackupAt
+                    PanelRow(
+                        "Auto-backup is on",
+                        "Folder: ${app.autoBackup.folderName() ?: "?"}. " +
+                            (if (last > 0) "Last backup ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(last))}." else "No backup yet.") +
+                            " A new encrypted copy is written after every change, keeping the last 7 days.",
+                        Icons.Outlined.Backup,
+                    )
+                    PanelRow("Back up now", null, Icons.Outlined.FileUpload, onClick = {
+                        scope.launch {
+                            runCatching { app.autoBackup.write(items) }
+                                .onSuccess { rev++; toast("Backed up") }.onFailure { toast("Backup failed: ${it.message}") }
+                        }
+                    })
+                    PanelRow("Turn off auto-backup", "Existing backup files stay in the folder", onClick = { app.autoBackup.disable(); rev++ })
+                } else if (!decoy) {
+                    PanelRow(
+                        "Turn on auto-backup",
+                        "Pick a folder (for example one Syncthing or Nextcloud syncs) and a backup passphrase. Lattice writes a post-quantum encrypted copy there after every change and never stores the passphrase.",
+                        Icons.Outlined.Backup,
+                        onClick = { app.suppressNextLock = true; pickTree.launch(null) },
+                    )
+                }
+                PanelRow("Recovery kit (PDF)", "A printable sheet with restore steps and space to write your backup passphrase", Icons.Outlined.PictureAsPdf, onClick = {
                     app.suppressNextLock = true
-                    openDoc.launch(arrayOf("*/*"))
+                    savePdf.launch("lattice-recovery-kit.pdf")
                 })
+                PanelRow("Export encrypted backup", "A one-off .lattice file protected by a passphrase (Argon2id + AES-256)", Icons.Outlined.FileUpload,
+                    onClick = { pass = ""; pass2 = ""; dialog = Dialog.EXPORT_PASS })
+                PanelRow("Restore or import", "From a Lattice backup or another app (Bitwarden, KeePass, 1Password, Chrome, Aegis...)", Icons.Outlined.FileDownload, onClick = onImport)
+            }
+
+            SectionLabel("Reminders")
+            Panel {
+                rev.let { }
+                val on = app.settings.remindersEnabled
+                PanelRow(
+                    "Expiry and event reminders",
+                    "A notification 30 days before a card or ID expires, and on the morning of an event with a button that opens the ticket.",
+                    Icons.Outlined.Notifications,
+                    trailing = {
+                        Switch(checked = on, onCheckedChange = {
+                            app.settings.remindersEnabled = it
+                            if (it && android.os.Build.VERSION.SDK_INT >= 33) askNotif.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            if (!decoy) app.reminders.reschedule(items)
+                            rev++
+                        })
+                    },
+                )
+                if (on) PanelRow(
+                    "Show item names",
+                    "Off: notifications just say \"A card expires soon\". On: they name it, which anyone glancing at your lock screen could see.",
+                    trailing = {
+                        Switch(checked = app.settings.remindersShowNames, onCheckedChange = {
+                            app.settings.remindersShowNames = it
+                            if (!decoy) app.reminders.reschedule(items)
+                            rev++
+                        })
+                    },
+                )
+            }
+
+            SectionLabel("Quick access")
+            Panel {
+                rev.let { }
+                val quick = app.settings.quickItemId?.let { id -> items.firstOrNull { it.id == id } }
+                PanelRow(
+                    if (quick != null) "Quick pass: ${quick.label}" else "No quick pass chosen",
+                    "Open any pass or card and tap \"Quick pass\". The home-screen widget and the Quick Settings tile then open straight to it after you unlock.",
+                    Icons.Outlined.Bolt,
+                )
             }
 
             SectionLabel("Payments & crypto")
@@ -233,43 +391,108 @@ fun SettingsScreen(onBack: () -> Unit) {
                 dismissButton = { TextButton(onClick = { dialog = Dialog.NONE }) { Text("Cancel") } },
             )
         }
-        Dialog.IMPORT_PASS -> AlertDialog(
-            onDismissRequest = { dialog = Dialog.NONE },
-            title = { Text("Backup passphrase") },
-            text = { PassField(pass, { pass = it }, "Passphrase") },
-            confirmButton = {
-                TextButton(onClick = {
-                    val uri = importUri ?: return@TextButton
-                    val p = pass.toCharArray()
-                    pass = ""
-                    dialog = Dialog.NONE
-                    busy = true
-                    scope.launch {
-                        try {
-                            val blob = withContext(Dispatchers.IO) {
-                                context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Can't open file")
-                            }
-                            val n = app.vault.importBackup(blob, p)
-                            toast("Imported $n item${if (n == 1) "" else "s"}")
-                        } catch (e: CryptoFormatException) {
-                            toast("Wrong passphrase, or not a Lattice backup")
-                        } catch (e: Exception) {
-                            toast("Import failed: ${e.message}")
-                        } finally {
-                            p.fill('\u0000')
-                            busy = false
-                        }
+        Dialog.AUTO_PASS -> {
+            val tooShort = pass.length < 12
+            val mismatch = pass2.isNotEmpty() && pass != pass2
+            AlertDialog(
+                onDismissRequest = { dialog = Dialog.NONE },
+                title = { Text("Backup passphrase") },
+                text = {
+                    Column {
+                        Text("Auto-backups can only be opened with this passphrase. Lattice doesn't keep it, so write it down (the recovery kit has a space for it). Use at least 12 characters; four or five random words is ideal.",
+                            style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(12.dp))
+                        PassField(pass, { pass = it }, "Passphrase")
+                        PassField(pass2, { pass2 = it }, "Repeat passphrase", isError = mismatch)
                     }
-                }) { Text("Import") }
-            },
-            dismissButton = { TextButton(onClick = { dialog = Dialog.NONE }) { Text("Cancel") } },
-        )
+                },
+                confirmButton = {
+                    TextButton(enabled = !tooShort && pass == pass2 && !busy, onClick = {
+                        val tree = treeUri ?: return@TextButton
+                        val p = pass.toCharArray()
+                        pass = ""; pass2 = ""
+                        dialog = Dialog.NONE
+                        busy = true
+                        scope.launch {
+                            try {
+                                app.autoBackup.enable(tree, p)
+                                app.autoBackup.write(items)
+                                toast("Auto-backup is on")
+                            } catch (e: Exception) {
+                                toast("Couldn't turn on auto-backup: ${e.message}")
+                            } finally {
+                                p.fill('\u0000'); busy = false; rev++
+                            }
+                        }
+                    }) { Text("Turn on") }
+                },
+                dismissButton = { TextButton(onClick = { dialog = Dialog.NONE }) { Text("Cancel") } },
+            )
+        }
+        Dialog.SET_PIN, Dialog.SET_DURESS -> {
+            val duress = dialog == Dialog.SET_DURESS
+            val valid = pass.length in 4..12 && pass.all { it.isDigit() }
+            val mismatch = pass2.isNotEmpty() && pass != pass2
+            var clash by remember { mutableStateOf(false) }
+            AlertDialog(
+                onDismissRequest = { dialog = Dialog.NONE },
+                title = { Text(if (duress) "Panic PIN" else "App PIN") },
+                text = {
+                    Column {
+                        Text(
+                            if (duress) "Must be different from your app PIN. Entering it opens the decoy wallet, which you can fill with a few harmless cards. Nothing on screen says it's a decoy."
+                            else "4 to 12 digits, asked each time before biometrics or your screen lock.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        PinField(pass, { pass = it; clash = false }, "PIN")
+                        PinField(pass2, { pass2 = it }, "Repeat PIN", isError = mismatch)
+                        if (clash) Text("That's your app PIN. Choose a different one.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = valid && pass == pass2 && !busy, onClick = {
+                        val p = pass.toCharArray()
+                        busy = true
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.Default) {
+                                    val s = app.settings
+                                    if (duress) {
+                                        val salt = s.pinSalt ?: return@withContext
+                                        val main = s.pinHash ?: return@withContext
+                                        if (PinHasher.matches(p, salt, main)) { clash = true; return@withContext }
+                                        s.duressHash = PinHasher.hash(p, salt)
+                                    } else {
+                                        // A new salt invalidates the old panic PIN, so re-hash both only when no panic PIN exists.
+                                        val salt = s.pinSalt ?: PinHasher.newSalt()
+                                        val d = s.duressHash
+                                        if (d != null && PinHasher.matches(p, salt, d)) { clash = true; return@withContext }
+                                        s.pinSalt = salt
+                                        s.pinHash = PinHasher.hash(p, salt)
+                                    }
+                                    Unit
+                                }
+                                if (!clash) {
+                                    pass = ""; pass2 = ""
+                                    dialog = Dialog.NONE
+                                    toast(if (duress) "Panic PIN set" else "App PIN set")
+                                }
+                            } finally {
+                                p.fill('\u0000'); busy = false; rev++
+                            }
+                        }
+                    }) { Text("Save") }
+                },
+                dismissButton = { TextButton(onClick = { dialog = Dialog.NONE; pass = ""; pass2 = "" }) { Text("Cancel") } },
+            )
+        }
         Dialog.ERASE -> AlertDialog(
             onDismissRequest = { dialog = Dialog.NONE },
             title = { Text("Erase the whole vault?") },
             text = {
                 Column {
-                    Text("Every card, pass and ID will be deleted along with the hardware key. Export a backup first if you might want them back. Type ERASE to confirm.")
+                    Text("Every card, password, pass and ID will be deleted along with the hardware key. Export a backup first if you might want them back. Type ERASE to confirm.")
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(pass, { pass = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
@@ -277,7 +500,14 @@ fun SettingsScreen(onBack: () -> Unit) {
             confirmButton = {
                 TextButton(enabled = pass == "ERASE", onClick = {
                     dialog = Dialog.NONE
-                    scope.launch { app.vault.erase() }
+                    scope.launch {
+                        if (decoy) { app.vault.eraseDecoy(); app.vault.lock() } else {
+                            app.autoBackup.disable()
+                            app.reminders.cancelAll()
+                            app.settings.pinSalt = null; app.settings.pinHash = null; app.settings.duressHash = null
+                            app.vault.erase()
+                        }
+                    }
                 }) { Text("Erase", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { dialog = Dialog.NONE }) { Text("Cancel") } },
@@ -305,6 +535,16 @@ private fun PassField(value: String, onChange: (String) -> Unit, label: String, 
         value, onChange, label = { Text(label) }, singleLine = true, isError = isError,
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+    )
+}
+
+@Composable
+private fun PinField(value: String, onChange: (String) -> Unit, label: String, isError: Boolean = false) {
+    OutlinedTextField(
+        value, { v -> onChange(v.filter { it.isDigit() }.take(12)) }, label = { Text(label) }, singleLine = true, isError = isError,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, autoCorrectEnabled = false),
         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
     )
 }

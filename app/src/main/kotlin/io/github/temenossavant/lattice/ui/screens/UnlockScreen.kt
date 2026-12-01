@@ -57,9 +57,14 @@ fun UnlockScreen(hasVault: Boolean) {
     var error by remember { mutableStateOf<String?>(null) }
     var offerErase by remember { mutableStateOf(false) }
     var confirmErase by remember { mutableStateOf(false) }
+    // With an app PIN set, the PIN comes first (it decides real vs decoy wallet), then the fingerprint/screen lock.
+    val pinEnabled = hasVault && app.settings.pinEnabled
+    var pinChoice by remember { mutableStateOf<Boolean?>(null) } // null = PIN not entered yet; true = decoy
+    var pinAttempts by remember { mutableStateOf(0) }
 
     fun go() {
         if (busy) return
+        if (pinEnabled && pinChoice == null) return
         scope.launch {
             error = null
             Biometrics.unavailableReason(activity)?.let { error = it; return@launch }
@@ -72,9 +77,9 @@ fun UnlockScreen(hasVault: Boolean) {
                     if (hasVault) "Confirm it's you" else "This ties the vault key to your screen lock",
                 )
                 when (r) {
-                    AuthResult.Success -> if (hasVault) app.vault.unlock() else app.vault.create()
-                    AuthResult.Cancelled -> {}
-                    is AuthResult.Error -> error = r.message
+                    AuthResult.Success -> if (hasVault) app.vault.unlock(asDecoy = pinChoice == true) else app.vault.create()
+                    AuthResult.Cancelled -> pinChoice = null
+                    is AuthResult.Error -> { error = r.message; pinChoice = null }
                 }
             } catch (e: KeyPermanentlyInvalidatedException) {
                 error = "The hardware key for this vault was invalidated (usually because the screen lock was removed). " +
@@ -91,7 +96,35 @@ fun UnlockScreen(hasVault: Boolean) {
         }
     }
 
-    LaunchedEffect(hasVault) { if (hasVault) go() }
+    LaunchedEffect(hasVault, pinChoice) { if (hasVault && (!pinEnabled || pinChoice != null)) go() }
+
+    if (pinEnabled && pinChoice == null) {
+        PinPad(
+            attemptsLeft = 5 - pinAttempts,
+            onPin = { pin ->
+                scope.launch {
+                    val s = app.settings
+                    val salt = s.pinSalt ?: return@launch
+                    val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        val arr = pin.toCharArray()
+                        // Check both hashes every time so timing doesn't reveal which PIN was used.
+                        val real = io.github.temenossavant.lattice.core.crypto.PinHasher.matches(arr, salt, s.pinHash ?: ByteArray(32))
+                        val duress = io.github.temenossavant.lattice.core.crypto.PinHasher.matches(arr, salt, s.duressHash ?: ByteArray(32))
+                        arr.fill('0')
+                        when { real -> false; duress -> true; else -> null }
+                    }
+                    if (result == null) {
+                        pinAttempts++
+                        if (pinAttempts >= 5) { pinAttempts = 0; error = "Too many wrong PINs. Wait a moment and try again." ; kotlinx.coroutines.delay(30_000); error = null }
+                    } else {
+                        pinChoice = result
+                    }
+                }
+            },
+            message = error,
+        )
+        return
+    }
 
     Column(
         Modifier.fillMaxSize().systemBarsPadding().padding(28.dp),
@@ -175,6 +208,46 @@ fun LatticeLogo(modifier: Modifier = Modifier) {
             val c = if (i == 4) b else a
             if (style.neon) drawCircle(c.copy(alpha = .25f * pulse), radius = w * .085f, center = p)
             drawCircle(c, radius = w * (if (i == 4) .055f else .04f), center = p)
+        }
+    }
+}
+
+
+/** Numeric keypad for the optional app PIN / panic PIN. */
+@Composable
+fun PinPad(attemptsLeft: Int, onPin: (String) -> Unit, message: String?, title: String = "Enter your PIN") {
+    val style = LocalWalletStyle.current
+    var pin by remember { mutableStateOf("") }
+    Column(
+        Modifier.fillMaxSize().systemBarsPadding().padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        LatticeLogo(Modifier.size(72.dp))
+        Spacer(Modifier.height(16.dp))
+        Text(if (style.neon) title.uppercase() else title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+        Spacer(Modifier.height(16.dp))
+        Text(if (pin.isEmpty()) " " else "●".repeat(pin.length), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+        if (attemptsLeft < 5) Text("$attemptsLeft attempts left", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        message?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
+        Spacer(Modifier.height(20.dp))
+        val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "OK")
+        keys.chunked(3).forEach { row ->
+            androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(bottom = 14.dp)) {
+                row.forEach { k ->
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = {
+                            when (k) {
+                                "⌫" -> pin = pin.dropLast(1)
+                                "OK" -> if (pin.length >= 4) { onPin(pin); pin = "" }
+                                else -> if (pin.length < 12) pin += k
+                            }
+                        },
+                        shape = style.tileShape,
+                        modifier = Modifier.size(76.dp, 60.dp),
+                    ) { Text(k, style = MaterialTheme.typography.titleLarge) }
+                }
+            }
         }
     }
 }

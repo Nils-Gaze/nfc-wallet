@@ -217,7 +217,7 @@ private fun CategoryTile(cat: Category, count: Int, modifier: Modifier, onClick:
             contentAlignment = Alignment.Center,
         ) { Icon(cat.icon, null, tint = if (style.neon) style.glowA else MaterialTheme.colorScheme.onPrimaryContainer) }
         Spacer(Modifier.height(12.dp))
-        Text(cat.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(cat.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
         Text(if (count == 0) "Empty" else "$count", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

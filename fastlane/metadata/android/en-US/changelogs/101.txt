@@ -1,0 +1,5 @@
+• Optional security code field on cards
+• Cardholder names keep the capitals you type
+• Unsaved forms survive leaving the app or auto-lock
+• Category names wrap instead of being cut off
+• Store icon and screenshots

@@ -1,6 +1,6 @@
 # Lattice Wallet
 
-A free, open-source Android wallet for payment cards, loyalty cards, tickets, passes, IDs and crypto receive addresses. Everything sits in one encrypted vault on your phone. Built for [F-Droid](https://f-droid.org): no Google Play Services, no proprietary SDKs, no trackers, and no internet permission.
+A free, open-source Android wallet and password manager for payment cards, logins, 2FA codes, loyalty cards, tickets, passes, IDs, secure notes and crypto receive addresses. Everything sits in one encrypted vault on your phone. Built for [F-Droid](https://f-droid.org): no Google Play Services, no proprietary SDKs, no trackers, and no internet permission.
 
 ## Features
 
@@ -8,9 +8,18 @@ A free, open-source Android wallet for payment cards, loyalty cards, tickets, pa
 - **Wallet-style layout.** The home screen has a quick-access card carousel, a category grid and recent items.
 - **Barcodes and QR codes.** Loyalty cards and tickets display at full screen brightness, and you can scan them in with the camera. Supported formats: QR, Code 128, Code 39, EAN-13/8, UPC-A, ITF, PDF417, Aztec and Data Matrix.
 - **NFC card import.** Hold a contactless bank card to the phone and it fills in the number and expiry. The app reads only what any shop terminal can see.
-- **Autofill.** Once you pick Lattice as your autofill service in Android settings, card fields in other apps and browsers offer your saved cards (after a fingerprint/PIN check if the wallet is locked). When you type a new card into a form, Android asks whether to save it to Lattice. That save works even while the wallet is locked: the card is encrypted with the vault's public key and merged in the next time you unlock. Security codes are never filled or saved.
-- **Two looks.** *Clean* is minimal and comes in light and dark. *Neon* is a cyberpunk night mode with cut corners, glow and scanlines.
-- **Encrypted backups.** Backups are passphrase-protected `.lattice` files (Argon2id + AES-256-GCM).
+- **Password manager.** Logins with a generator (random or memorable), strength meter and password history, plus secure notes.
+- **2FA codes.** TOTP codes with a live countdown. Add them by scanning a QR code or importing from Aegis or Google Authenticator's export QR.
+- **Import from other apps.** Bitwarden (JSON/CSV), KeePass (XML/CSV), 1Password (CSV), LastPass, Proton Pass, Chrome, Firefox, Aegis, Google Authenticator and generic CSV. You get a preview before anything is added, and duplicates are skipped.
+- **Autofill.** Once you pick Lattice as your autofill service, login and card fields in other apps and browsers offer your saved items (after a fingerprint/PIN check if the wallet is locked). Logins match by website in known browsers and by app otherwise, so a WebView in a random app can't claim to be your bank. New logins and cards you type get a save prompt, which works even while the wallet is locked (they're encrypted to the vault's public key and merged at the next unlock). Card security codes are never filled or saved.
+- **App PIN and panic PIN.** An optional PIN before biometrics. A second "panic" PIN opens a separate decoy wallet that looks normal.
+- **Auto-backup and recovery kit.** Encrypted backups are written to a folder you pick after every change (the newest 7 days are kept). They're sealed to a post-quantum key derived from your backup passphrase, so the app never stores the passphrase. A printable PDF recovery kit explains how to restore.
+- **Secure sharing.** Send an item to another Lattice user by QR code or text, encrypted to their hybrid post-quantum key. Both sides see a safety code to compare.
+- **Reminders.** A notification before cards and IDs expire, and on event days with a button that opens the ticket. Item names are hidden on the lock screen unless you turn them on.
+- **Quick access.** A home-screen widget and Quick Settings tile open straight to your chosen pass after unlock.
+- **Looks.** *Clean* (light/dark) or *Neon* (cyberpunk night mode with cut corners, glow, scanlines, an unlock glitch, card shimmer and accent colours). Cards can carry a photo, flip over, and fan out as a stack.
+- **NFC stickers.** Write a pass code or link to an NFC tag.
+- **Backups you control.** One-off `.lattice` files protected by a passphrase (Argon2id + AES-256-GCM).
 - **Crypto (early).** You can save watch-only receive addresses and show them as QR codes. The app never stores private keys.
 
 ### What it doesn't do (yet)
@@ -26,7 +35,9 @@ Requirements: JDK 17+ and the Android SDK (API 35). Android Studio works, or you
 ./gradlew :app:assembleDebug  # app/build/outputs/apk/debug/app-debug.apk
 ```
 
-GitHub Actions builds a debug APK on every push. You can download it from the run's artifacts.
+GitHub Actions builds a debug APK on every push and publishes it as the `latest-debug` pre-release (package `io.github.temenossavant.lattice.debug`, so it installs next to the release build). Tagging `v*` runs the release workflow, which builds a minified APK signed with the key in the `LATTICE_KEYSTORE_B64` / `LATTICE_KEYSTORE_PASSWORD` repository secrets and attaches it to a GitHub release.
+
+F-Droid submission files are in [`fdroid/`](fdroid/README.md).
 
 ## Project layout
 

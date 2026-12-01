@@ -34,7 +34,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Flip
 import androidx.compose.material.icons.outlined.Nfc
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Visibility
@@ -362,7 +362,7 @@ private fun LoginPanel(item: WalletItem.Login, revealed: Boolean) {
             }
             item.urls.forEach { u ->
                 PanelRow(u, "Website", trailing = {
-                    if (u.startsWith("http")) IconButton(onClick = { runCatching { uri.openUri(u) } }) { Icon(Icons.Outlined.OpenInNew, "Open $u") }
+                    if (u.startsWith("http")) IconButton(onClick = { runCatching { uri.openUri(u) } }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, "Open $u") }
                 })
             }
         }

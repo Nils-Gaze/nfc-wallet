@@ -1,0 +1,11 @@
+Lattice Wallet 1.0
+• Passwords with generator, history and autofill
+• 2FA codes (TOTP)
+• Import from Bitwarden, KeePass, 1Password, LastPass, Proton, Chrome, Firefox, Aegis, Google Authenticator
+• Encrypted auto-backup + recovery kit
+• App PIN and panic PIN (decoy wallet)
+• Post-quantum sharing by QR
+• Expiry and event reminders
+• Widget and Quick Settings tile
+• Card flip, stack, photos, NFC stickers
+• Neon glitch, shimmer, accents

@@ -1,0 +1,49 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests
+        run: ./gradlew --no-daemon :core:test
+      - name: Decode release key
+        env:
+          KEYSTORE_B64: ${{ secrets.LATTICE_KEYSTORE_B64 }}
+        run: |
+          test -n "$KEYSTORE_B64" || { echo "::error::LATTICE_KEYSTORE_B64 secret is missing"; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "LATTICE_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+      - name: Build signed release APK
+        env:
+          LATTICE_KEYSTORE_PASSWORD: ${{ secrets.LATTICE_KEYSTORE_PASSWORD }}
+          LATTICE_KEY_ALIAS: lattice
+        run: ./gradlew --no-daemon :app:assembleRelease
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${GITHUB_REF_NAME}"
+          cp app/build/outputs/apk/release/app-release.apk "lattice-wallet-${V}.apk"
+          sha256sum "lattice-wallet-${V}.apk" > "lattice-wallet-${V}.apk.sha256"
+          NOTES="fastlane/metadata/android/en-US/changelogs/$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts).txt"
+          gh release create "$V" "lattice-wallet-${V}.apk" "lattice-wallet-${V}.apk.sha256" \
+            --title "Lattice Wallet ${V#v}" --notes-file "$NOTES" --verify-tag
+      - name: Clean up key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"

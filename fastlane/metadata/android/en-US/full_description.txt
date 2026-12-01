@@ -1,21 +1,36 @@
-Lattice Wallet keeps your payment cards, loyalty and membership cards, tickets, passes, IDs and crypto receive addresses in one encrypted vault on your phone.
+Lattice Wallet keeps your payment cards, passwords, 2FA codes, loyalty cards, tickets, passes, IDs, secure notes and crypto receive addresses in one encrypted vault on your phone.
 
 <b>Private by design</b>
 <ul>
 <li>No internet permission. Nothing is synced, nothing is tracked.</li>
 <li>Vault key held in your phone's secure hardware (StrongBox or TEE), unlocked with your fingerprint, face or screen lock.</li>
 <li>Hybrid post-quantum encryption: every save is encrypted with AES-256-GCM using a key agreed through X25519 + ML-KEM-768 (NIST FIPS 203).</li>
-<li>Screenshots blocked, auto-lock when you leave the app.</li>
-<li>Encrypted backups protected by a passphrase (Argon2id).</li>
+<li>Optional app PIN, and a panic PIN that opens a separate decoy wallet if you're ever forced to unlock.</li>
+<li>Screenshots blocked, clipboard cleared after a minute, auto-lock when you leave the app.</li>
 </ul>
 
-<b>Features</b>
+<b>Password manager</b>
+<ul>
+<li>Logins with a password generator (random or memorable), strength meter and password history.</li>
+<li>2FA codes (TOTP) with a live countdown. Scan a QR code or import from Aegis or Google Authenticator.</li>
+<li>Autofill passwords, 2FA codes and cards in other apps and browsers, and get asked to save new ones.</li>
+<li>Import from Bitwarden, KeePass (XML/CSV), 1Password, LastPass, Proton Pass, Chrome, Firefox and generic CSV.</li>
+</ul>
+
+<b>Wallet</b>
 <ul>
 <li>Show loyalty cards and tickets as barcodes or QR codes at full brightness (QR, Code 128, EAN, UPC, PDF417, Aztec, Data Matrix and more).</li>
-<li>Scan barcodes with the camera.</li>
 <li>Tap a contactless bank card on the phone to fill in its number and expiry.</li>
-<li>Autofill: fill saved cards into other apps and browsers, and get asked to save new cards you type.</li>
-<li>Clean card-stack layout with a quick-access carousel, or switch to the Neon theme.</li>
+<li>Card photos, card flip, and a fanned card stack. Clean light/dark look or the Neon cyberpunk theme with accent colours.</li>
+<li>Expiry reminders and an event-day notification that opens your ticket.</li>
+<li>Home-screen widget and Quick Settings tile for your quick pass.</li>
+<li>Write a pass or link to an NFC sticker.</li>
+</ul>
+
+<b>Backup and sharing</b>
+<ul>
+<li>Automatic encrypted backups to any folder you choose (for example one synced by Syncthing), plus a printable recovery kit.</li>
+<li>Send an item to another Lattice user by QR code, encrypted to their post-quantum key, with a safety code to compare.</li>
 </ul>
 
 Tap-to-pay at shops is not supported: it requires card-network tokenization services that are not available to free software. Cards are stored for reference.

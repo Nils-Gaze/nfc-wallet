@@ -1,0 +1,37 @@
+# Metadata for the F-Droid main repository (fdroiddata). To submit, open a merge request at
+# https://gitlab.com/fdroid/fdroiddata adding this file as metadata/io.github.temenossavant.lattice.yml.
+# See fdroid/README.md.
+Categories:
+  - Money
+  - Security
+  - Password & 2FA
+License: GPL-3.0-or-later
+AuthorName: Lattice Wallet contributors
+SourceCode: https://github.com/Nils-Gaze/nfc-wallet
+IssueTracker: https://github.com/Nils-Gaze/nfc-wallet/issues
+Changelog: https://github.com/Nils-Gaze/nfc-wallet/releases
+
+AutoName: Lattice Wallet
+
+RepoType: git
+Repo: https://github.com/Nils-Gaze/nfc-wallet.git
+
+Builds:
+  - versionName: 1.0.0
+    versionCode: 100
+    commit: v1.0.0
+    subdir: app
+    sudo:
+      - apt-get update
+      - apt-get install -y openjdk-17-jdk-headless
+      - update-alternatives --auto java
+    gradle:
+      - yes
+    # The committed debug.keystore is a public test key used only for debug builds.
+    scandelete:
+      - app/debug.keystore
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9.]+$
+CurrentVersion: 1.0.0
+CurrentVersionCode: 100

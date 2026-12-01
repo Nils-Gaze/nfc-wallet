@@ -1,1 +1,1 @@
-Encrypted offline wallet for cards, passes, IDs and loyalty barcodes
+Encrypted offline wallet and password manager: cards, passes, IDs, 2FA

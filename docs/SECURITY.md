@@ -47,7 +47,33 @@ Saving only needs the **public** key, so editing items never prompts you. Readin
 - Filling a form in another app needs the same fingerprint/PIN check as opening the wallet, unless the wallet is already open. Autofill reads the cards without unlocking the app itself.
 - Saving a card from a form needs only the public key. The card goes into its own sealed `inbox-*.bin` envelope and is merged (deduplicated by card number) at the next unlock. Nothing about it is readable in the meantime.
 - Lattice ignores forms inside its own app and never fills or stores security codes.
+- Logins are matched by registrable domain only when the page comes from a known browser package. Inside any other app, the `webDomain` a WebView reports is ignored and matching uses the app's package (a saved `androidapp://` URL, or the first two parts of the package reversed, so `com.github.android` gets `github.com` but `com.evil.github` gets nothing).
+- Autofill never reads from or writes to the decoy wallet.
+- The autofill unlock prompt uses biometrics or your screen lock; the optional app PIN is not asked there.
 - Android allows one autofill service at a time. Choosing Lattice replaces a password manager's autofill.
+
+## App PIN and panic PIN
+
+- The PIN is hashed with Argon2id (19 MiB, 2 passes, random 16-byte salt). Five wrong tries trigger a 30-second wait.
+- Both the real and the panic PIN are checked on every attempt, so timing doesn't reveal which one exists.
+- The panic PIN opens a second vault (`decoy-*` files) with the same hardware key. The UI is identical. Someone who can inspect the app's private storage (root, forensic extraction) can see that two vaults exist, so this protects against casual coercion, not a forensic lab.
+
+## Auto-backup
+
+- When you turn it on, Argon2id (64 MiB, 3 passes) turns your backup passphrase plus a random salt into a deterministic X25519 + ML-KEM-768 key pair. Only the public key and salt are kept; the private half and the passphrase are discarded.
+- Each backup (`LTA1`, `.latticeauto`) is a hybrid envelope sealed to that public key, so the app can back up while locked-out of the private key. Restoring needs the passphrase.
+- Backups land in a folder you pick through the system file picker (for example one Syncthing syncs). The app still has no internet permission.
+
+## Sharing
+
+- Each vault has a hybrid public key. A share is the item (minus any photo) sealed to the recipient's key in a `lattice-share:1:` string, Deflate-compressed, shown as a QR code or sent as text.
+- Both screens show a 12-character safety code derived from the recipient's key. Compare them out loud to rule out a swapped key.
+- Opening a share needs a fresh fingerprint/PIN check because it uses the private key.
+
+## Reminders, widget and tile
+
+- Reminder alarms store only the item id, kind and time. Item names are left out of notifications unless you turn that on, and notifications are marked private on the lock screen.
+- The widget and tile store only the quick pass's id and just open the app, which still asks you to unlock.
 
 ## Choices and trade-offs
 
@@ -62,7 +88,8 @@ Saving only needs the **public** key, so editing items never prompts you. Readin
 
 - A phone that is rooted or running malware while the vault is unlocked.
 - Someone who knows your screen-lock PIN and has your unlocked phone.
-- Shoulder-surfing while a card number is revealed.
+- Shoulder-surfing while a card number or password is revealed.
+- Copied passwords: the clipboard is cleared after 60 seconds and marked sensitive, but a keyboard or clipboard app could still read it during that time.
 
 ## Reporting a vulnerability
 

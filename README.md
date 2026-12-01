@@ -35,7 +35,7 @@ Requirements: JDK 17+ and the Android SDK (API 35). Android Studio works, or you
 ./gradlew :app:assembleDebug  # app/build/outputs/apk/debug/app-debug.apk
 ```
 
-GitHub Actions builds a debug APK on every push and publishes it as the `latest-debug` pre-release (package `io.github.temenossavant.lattice.debug`, so it installs next to the release build). Tagging `v*` runs the release workflow, which builds a minified APK signed with the key in the `LATTICE_KEYSTORE_B64` / `LATTICE_KEYSTORE_PASSWORD` repository secrets and attaches it to a GitHub release.
+GitHub Actions builds a debug APK on every push and publishes it as the `latest-debug` pre-release (package `io.github.temenossavant.lattice.debug`, so it installs next to the release build). Pushing main to the `release` branch (or pushing a `v*` tag) runs the release workflow, which tags `v<versionName>`, builds a minified APK signed with the key in the `LATTICE_KEYSTORE_B64` / `LATTICE_KEYSTORE_PASSWORD` repository secrets and attaches it to a GitHub release.
 
 F-Droid submission files are in [`fdroid/`](fdroid/README.md).
 

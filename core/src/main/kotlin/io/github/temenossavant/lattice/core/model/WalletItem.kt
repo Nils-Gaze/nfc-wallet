@@ -6,9 +6,11 @@ import kotlinx.serialization.Serializable
 /** Wallet categories, in the order they appear on the home screen. */
 enum class Category(val title: String) {
     PAYMENT("Payment cards"),
+    LOGIN("Passwords & 2FA"),
     LOYALTY("Membership & loyalty"),
     PASS("Tickets & passes"),
     ID("IDs & documents"),
+    NOTE("Secure notes"),
     CRYPTO("Crypto addresses"),
 }
 
@@ -47,6 +49,8 @@ sealed class WalletItem {
         val expiryYear: Int? = null,
         val issuer: String = "",
         override val color: Long = 0xFF1F2A44,
+        /** Optional photo of the card front, base64 JPEG (kept inside the encrypted vault). */
+        val photo: String = "",
         override val notes: String = "",
         override val favorite: Boolean = false,
         override val updatedAt: Long = 0,
@@ -65,6 +69,7 @@ sealed class WalletItem {
         val barcodeFormat: BarcodeFormat? = BarcodeFormat.CODE_128,
         val balance: String = "",
         override val color: Long = 0xFF0F766E,
+        val photo: String = "",
         override val notes: String = "",
         override val favorite: Boolean = false,
         override val updatedAt: Long = 0,
@@ -85,6 +90,7 @@ sealed class WalletItem {
         val barcodeValue: String = "",
         val barcodeFormat: BarcodeFormat? = BarcodeFormat.QR_CODE,
         override val color: Long = 0xFF7C3AED,
+        val photo: String = "",
         override val notes: String = "",
         override val favorite: Boolean = false,
         override val updatedAt: Long = 0,
@@ -105,11 +111,47 @@ sealed class WalletItem {
         val issueDate: String = "",
         val expiryDate: String = "",
         override val color: Long = 0xFF334155,
+        val photo: String = "",
         override val notes: String = "",
         override val favorite: Boolean = false,
         override val updatedAt: Long = 0,
     ) : WalletItem() {
         override val category get() = Category.ID
+    }
+
+    /** A website/app login, optionally with a 2FA (TOTP) secret. */
+    @Serializable
+    @SerialName("login")
+    data class Login(
+        override val id: String,
+        override val label: String,
+        val username: String = "",
+        val password: String = "",
+        val urls: List<String> = emptyList(),
+        /** otpauth:// URI or bare base32 secret; empty if no 2FA. */
+        val totp: String = "",
+        override val color: Long = 0xFF2F5BFF,
+        override val notes: String = "",
+        override val favorite: Boolean = false,
+        override val updatedAt: Long = 0,
+        /** Previous passwords, newest first (max 5), so a bad change can be undone. */
+        val passwordHistory: List<String> = emptyList(),
+    ) : WalletItem() {
+        override val category get() = Category.LOGIN
+    }
+
+    @Serializable
+    @SerialName("note")
+    data class Note(
+        override val id: String,
+        override val label: String,
+        val text: String = "",
+        override val color: Long = 0xFF475569,
+        override val notes: String = "",
+        override val favorite: Boolean = false,
+        override val updatedAt: Long = 0,
+    ) : WalletItem() {
+        override val category get() = Category.NOTE
     }
 
     /**
@@ -135,6 +177,27 @@ sealed class WalletItem {
             get() = if (chain.equals("bitcoin", true) && !address.startsWith("bitcoin:", true)) "bitcoin:$address" else address
     }
 }
+
+/** Generic copy that works across all item types. */
+fun WalletItem.withMeta(favorite: Boolean = this.favorite, updatedAt: Long = this.updatedAt, color: Long = this.color): WalletItem = when (this) {
+    is WalletItem.PaymentCard -> copy(favorite = favorite, updatedAt = updatedAt, color = color)
+    is WalletItem.LoyaltyCard -> copy(favorite = favorite, updatedAt = updatedAt, color = color)
+    is WalletItem.Pass -> copy(favorite = favorite, updatedAt = updatedAt, color = color)
+    is WalletItem.IdDocument -> copy(favorite = favorite, updatedAt = updatedAt, color = color)
+    is WalletItem.Login -> copy(favorite = favorite, updatedAt = updatedAt, color = color)
+    is WalletItem.Note -> copy(favorite = favorite, updatedAt = updatedAt, color = color)
+    is WalletItem.CryptoAddress -> copy(favorite = favorite, updatedAt = updatedAt, color = color)
+}
+
+/** Base64 JPEG photo of the physical item, if the type supports one and it's set. */
+val WalletItem.photo: String
+    get() = when (this) {
+        is WalletItem.PaymentCard -> photo
+        is WalletItem.LoyaltyCard -> photo
+        is WalletItem.Pass -> photo
+        is WalletItem.IdDocument -> photo
+        else -> ""
+    }
 
 @Serializable
 data class VaultContents(

@@ -56,6 +56,8 @@ private fun b64d(s: String): ByteArray = Base64.getDecoder().decode(s)
 class VaultRepository(
     private val storage: VaultStorage,
     private val sealer: SecretSealer,
+    /** File-name prefix; lets a second, independent vault (the decoy) live alongside the real one. */
+    private val prefix: String = "",
 ) {
     companion object {
         const val KEYS_FILE = "keys.json"
@@ -64,7 +66,21 @@ class VaultRepository(
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; classDiscriminator = "type" }
     }
 
-    fun exists(): Boolean = storage.read(KEYS_FILE) != null
+    private val keysFile = prefix + KEYS_FILE
+    private val vaultFile = prefix + VAULT_FILE
+    private val inboxPrefix = prefix + INBOX_PREFIX
+
+    fun exists(): Boolean = storage.read(keysFile) != null
+
+    fun publicKey(): HybridKem.PublicKey = loadBundle().publicKey()
+
+    /** Runs [block] with the private key (needs the [SecretSealer] to be usable), wiping it afterwards. */
+    fun <T> withPrivateKey(block: (HybridKem.PrivateKey, HybridKem.PublicKey) -> T): T {
+        val bundle = loadBundle()
+        val blob = sealer.unseal(b64d(bundle.sealedPrivate))
+        val priv = try { HybridKem.PrivateKey.decode(blob) } finally { blob.wipe() }
+        try { return block(priv, bundle.publicKey()) } finally { priv.wipe() }
+    }
 
     /** Creates a fresh, empty vault. Overwrites nothing: fails if one exists. */
     fun create(): VaultContents {
@@ -78,8 +94,8 @@ class VaultRepository(
             sealedPrivate = b64e(sealed),
         )
         val empty = VaultContents()
-        storage.write(VAULT_FILE, Envelope.seal(kp.public, encode(empty)))
-        storage.write(KEYS_FILE, json.encodeToString(KeyBundle.serializer(), bundle).toByteArray())
+        storage.write(vaultFile, Envelope.seal(kp.public, encode(empty)))
+        storage.write(keysFile, json.encodeToString(KeyBundle.serializer(), bundle).toByteArray())
         return empty
     }
 
@@ -90,13 +106,13 @@ class VaultRepository(
         val priv = try { HybridKem.PrivateKey.decode(privBlob) } finally { privBlob.wipe() }
         try {
             val pub = bundle.publicKey()
-            val blob = storage.read(VAULT_FILE)
+            val blob = storage.read(vaultFile)
             var contents = if (blob == null) VaultContents() else {
                 val plain = Envelope.open(priv, pub, blob)
                 try { decode(plain) } finally { plain.wipe() }
             }
             // Merge cards that were saved (e.g. by autofill) while the vault was locked.
-            val inbox = storage.list().filter { it.startsWith(INBOX_PREFIX) }.sorted()
+            val inbox = storage.list().filter { it.startsWith(inboxPrefix) }.sorted()
             if (inbox.isNotEmpty()) {
                 val merged = contents.items.toMutableList()
                 for (name in inbox) {
@@ -120,7 +136,7 @@ class VaultRepository(
     fun save(contents: VaultContents) {
         val plain = encode(contents)
         try {
-            storage.write(VAULT_FILE, Envelope.seal(loadBundle().publicKey(), plain))
+            storage.write(vaultFile, Envelope.seal(loadBundle().publicKey(), plain))
         } finally {
             plain.wipe()
         }
@@ -134,7 +150,7 @@ class VaultRepository(
     fun addToInbox(item: WalletItem) {
         val plain = json.encodeToString(WalletItem.serializer(), item).toByteArray()
         try {
-            storage.write(INBOX_PREFIX + item.id, Envelope.seal(loadBundle().publicKey(), plain))
+            storage.write(inboxPrefix + item.id, Envelope.seal(loadBundle().publicKey(), plain))
         } finally {
             plain.wipe()
         }
@@ -152,13 +168,13 @@ class VaultRepository(
 
     /** Irreversibly deletes the vault files. The caller should also delete the Keystore key. */
     fun destroy() {
-        storage.list().filter { it.startsWith(INBOX_PREFIX) }.forEach { storage.delete(it) }
-        storage.delete(VAULT_FILE)
-        storage.delete(KEYS_FILE)
+        storage.list().filter { it.startsWith(inboxPrefix) }.forEach { storage.delete(it) }
+        storage.delete(vaultFile)
+        storage.delete(keysFile)
     }
 
     private fun loadBundle(): KeyBundle {
-        val raw = storage.read(KEYS_FILE) ?: throw IllegalStateException("No vault")
+        val raw = storage.read(keysFile) ?: throw IllegalStateException("No vault")
         return try {
             json.decodeFromString(KeyBundle.serializer(), raw.decodeToString())
         } catch (e: Exception) {

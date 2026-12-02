@@ -51,6 +51,12 @@ const val CARD_RATIO = 1.586f
  */
 @Composable
 fun CardFace(item: WalletItem, modifier: Modifier = Modifier, revealed: Boolean = false) {
+    // In Public mode the whole card is one hold-to-reveal area.
+    Peek(modifier) { CardFaceBody(item, revealed) }
+}
+
+@Composable
+private fun CardFaceBody(item: WalletItem, revealed: Boolean) {
     val style = LocalWalletStyle.current
     val photo = remember(item.photo) { Photos.decode(item.photo) }
     // Neon: a slow diagonal light sweep across the card.
@@ -63,11 +69,11 @@ fun CardFace(item: WalletItem, modifier: Modifier = Modifier, revealed: Boolean 
     val deep = lerp(base, Color.Black, if (style.neon) 0.65f else 0.35f)
     val shape = style.cardShape
     val outer = if (style.neon) {
-        modifier
+        Modifier
             .shadow(18.dp, shape, ambientColor = style.glowA, spotColor = style.glowB)
             .border(1.5.dp, Brush.linearGradient(listOf(style.glowA, style.glowB)), shape)
     } else {
-        modifier.shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = .25f), spotColor = Color.Black.copy(alpha = .35f))
+        Modifier.shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = .25f), spotColor = Color.Black.copy(alpha = .35f))
     }
     Box(
         outer
@@ -102,7 +108,8 @@ fun CardFace(item: WalletItem, modifier: Modifier = Modifier, revealed: Boolean 
                 }
             },
     ) {
-        if (photo != null) {
+        // A photo of the card would give it away, so Public mode hides it too.
+        if (photo != null && !isHidden()) {
             Image(photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             // Darken the bottom so the text on top stays readable.
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .15f), Color.Black.copy(alpha = .65f)))))
@@ -111,7 +118,7 @@ fun CardFace(item: WalletItem, modifier: Modifier = Modifier, revealed: Boolean 
         Column(Modifier.fillMaxSize().padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    item.label.ifBlank { "Untitled" }.let { if (style.neon) it.uppercase() else it },
+                    item.label.ifBlank { "Untitled" }.let { if (style.neon) it.uppercase() else it }.shown(),
                     color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, fontFamily = mono,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
@@ -123,30 +130,30 @@ fun CardFace(item: WalletItem, modifier: Modifier = Modifier, revealed: Boolean 
                     Chip()
                     Spacer(Modifier.size(10.dp))
                     Text(
-                        if (revealed) PaymentCards.format(item.number) else "••••  ••••  ••••  ${item.number.filter(Char::isDigit).takeLast(4)}",
+                        (if (revealed) PaymentCards.format(item.number) else "••••  ••••  ••••  ${item.number.filter(Char::isDigit).takeLast(4)}").shown(),
                         color = Color.White, fontFamily = FontFamily.Monospace, fontSize = 18.sp, letterSpacing = 1.sp, maxLines = 1,
                     )
                     Spacer(Modifier.size(6.dp))
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text(item.cardholder, color = Color.White.copy(alpha = .85f), fontSize = 12.sp, fontFamily = mono,
+                        Text(item.cardholder.shown(), color = Color.White.copy(alpha = .85f), fontSize = 12.sp, fontFamily = mono,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         val exp = PaymentCards.formatExpiry(item.expiryMonth, item.expiryYear)
-                        if (exp.isNotEmpty()) Text(exp, color = Color.White.copy(alpha = .85f), fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                        if (exp.isNotEmpty()) Text(exp.shown(), color = Color.White.copy(alpha = .85f), fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                         Spacer(Modifier.size(12.dp))
-                        Text(CardNetwork.detect(item.number).display.uppercase(), color = Color.White, fontWeight = FontWeight.Bold,
+                        Text(CardNetwork.detect(item.number).display.uppercase().shown(), color = Color.White, fontWeight = FontWeight.Bold,
                             fontSize = 13.sp, fontFamily = mono)
                     }
                 }
                 is WalletItem.Login -> {
-                    Text(item.username.ifBlank { "—" }, color = Color.White, fontFamily = mono, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(item.username.ifBlank { "—" }.shown(), color = Color.White, fontFamily = mono, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        if (revealed) item.password else "•".repeat(minOf(12, maxOf(8, item.password.length))),
+                        (if (revealed) item.password else "•".repeat(minOf(12, maxOf(8, item.password.length)))).shown(),
                         color = Color.White.copy(alpha = .85f), fontFamily = FontFamily.Monospace, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    Text(item.subtitle(), color = Color.White.copy(alpha = .7f), fontFamily = mono, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(item.subtitle().shown(), color = Color.White.copy(alpha = .7f), fontFamily = mono, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 else -> {
-                    Text(item.subtitle(), color = Color.White.copy(alpha = .9f), fontFamily = mono, fontSize = 15.sp,
+                    Text(item.subtitle().shown(), color = Color.White.copy(alpha = .9f), fontFamily = mono, fontSize = 15.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

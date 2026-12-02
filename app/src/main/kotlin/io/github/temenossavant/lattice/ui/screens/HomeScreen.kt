@@ -59,6 +59,12 @@ import io.github.temenossavant.lattice.ui.components.SectionLabel
 import io.github.temenossavant.lattice.ui.components.icon
 import io.github.temenossavant.lattice.ui.components.singular
 import io.github.temenossavant.lattice.ui.components.subtitle
+import io.github.temenossavant.lattice.ui.components.Peek
+import io.github.temenossavant.lattice.ui.components.shown
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.collectAsState
 import io.github.temenossavant.lattice.ui.theme.LocalWalletStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -107,6 +113,14 @@ fun HomeScreen(
                         Text(
                             "${items.size} item${if (items.size == 1) "" else "s"} · encrypted on this device",
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    val public by app.settings.publicMode.collectAsState()
+                    IconButton(onClick = { app.settings.setPublicMode(!public) }) {
+                        Icon(
+                            if (public) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                            if (public) "Public mode on: hold to reveal. Tap to turn off" else "Turn on public mode",
+                            tint = if (public) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                         )
                     }
                     IconButton(onClick = { app.vault.lock() }) { Icon(Icons.Outlined.Lock, "Lock now") }
@@ -225,8 +239,8 @@ private fun CategoryTile(cat: Category, count: Int, modifier: Modifier, onClick:
 @Composable
 fun ItemRow(item: WalletItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val style = LocalWalletStyle.current
-    Row(
-        modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+    Peek(modifier) { Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -235,11 +249,11 @@ fun ItemRow(item: WalletItem, modifier: Modifier = Modifier, onClick: () -> Unit
         ) { Icon(item.category.icon, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(item.label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(item.subtitle(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(item.label.shown(), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.subtitle().shown(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    } }
 }
 
 @Composable

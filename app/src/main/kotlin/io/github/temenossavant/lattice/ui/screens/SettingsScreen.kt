@@ -72,6 +72,7 @@ import io.github.temenossavant.lattice.ui.LocalApp
 import io.github.temenossavant.lattice.ui.components.Panel
 import io.github.temenossavant.lattice.ui.components.PanelRow
 import io.github.temenossavant.lattice.ui.components.SectionLabel
+import androidx.compose.material.icons.outlined.VisibilityOff
 import io.github.temenossavant.lattice.ui.components.WalletTopBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -222,6 +223,14 @@ fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
                     "Encryption",
                     "AES-256-GCM, with each save's key set up through a hybrid X25519 + ML-KEM-768 exchange (ML-KEM is the NIST post-quantum standard, FIPS 203).",
                     Icons.Outlined.Shield,
+                )
+                val publicMode by app.settings.publicMode.collectAsStateWithLifecycle()
+                PanelRow(
+                    "Public mode",
+                    "Turns everything in your wallet into random characters. Press and hold a card or line to read it; it scrambles again the moment you let go. Also on the eye button on the home screen.",
+                    Icons.Outlined.VisibilityOff,
+                    onClick = { app.settings.setPublicMode(!publicMode) },
+                    trailing = { Switch(checked = publicMode, onCheckedChange = { app.settings.setPublicMode(it) }) },
                 )
                 PanelRow("No internet access", "The app doesn't request the internet permission. Nothing is synced or sent anywhere.", Icons.Outlined.WifiOff)
                 PanelRow("Screen privacy", "Screenshots and screen recording are blocked, and the app is blank in Recents.", Icons.Outlined.Info)

@@ -82,6 +82,8 @@ import io.github.temenossavant.lattice.ui.components.CardFace
 import io.github.temenossavant.lattice.ui.components.Panel
 import io.github.temenossavant.lattice.ui.components.PanelRow
 import io.github.temenossavant.lattice.ui.components.SectionLabel
+import io.github.temenossavant.lattice.ui.components.Peek
+import io.github.temenossavant.lattice.ui.components.shown
 import io.github.temenossavant.lattice.ui.components.WalletTopBar
 import io.github.temenossavant.lattice.ui.components.barcode
 import io.github.temenossavant.lattice.ui.components.singular
@@ -188,7 +190,7 @@ fun DetailScreen(
                 if (rotation <= 90f) {
                     CardFace(item, revealed = revealed)
                 } else {
-                    CardBack(item, Modifier.graphicsLayer { rotationY = 180f })
+                    Peek { CardBack(item, Modifier.graphicsLayer { rotationY = 180f }) }
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -227,13 +229,13 @@ fun DetailScreen(
             }
             if (code != null) {
                 SectionLabel(if (item is WalletItem.CryptoAddress) "Receive" else "Show at the counter")
-                BarcodeView(code.first, code.second, Modifier.fillMaxWidth())
+                Peek { BarcodeView(code.first, code.second, Modifier.fillMaxWidth()) }
             }
             if (item is WalletItem.Login) LoginPanel(item, revealed)
             if (item is WalletItem.Note) {
                 SectionLabel("Note")
                 Panel {
-                    Text(item.text, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
+                    Peek { Text(item.text.shown(), Modifier.fillMaxWidth().padding(16.dp), style = MaterialTheme.typography.bodyLarge) }
                     Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = { copySensitive(context, "Note", item.text) }) { Text("Copy") }
                     }
@@ -244,25 +246,27 @@ fun DetailScreen(
                 SectionLabel("Details")
                 Panel {
                     rows.forEach { (k, v) ->
-                        val shown = when {
+                        val display = when {
                             item is WalletItem.PaymentCard && k == "Card number" && !revealed -> PaymentCards.masked(item.number)
                             k == "Security code" && !revealed -> "•".repeat(v.length)
                             else -> v
                         }
-                        PanelRow(title = shown, subtitle = k, trailing = {
-                            IconButton(onClick = { copySensitive(context, k, v) }) { Icon(Icons.Outlined.ContentCopy, "Copy $k") }
-                        })
+                        Peek {
+                            PanelRow(title = display.shown(), subtitle = k, trailing = {
+                                IconButton(onClick = { copySensitive(context, k, v) }) { Icon(Icons.Outlined.ContentCopy, "Copy $k") }
+                            })
+                        }
                     }
                 }
             }
             if (item.notes.isNotBlank()) {
                 SectionLabel("Notes")
-                Panel { Text(item.notes, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium) }
+                Panel { Peek { Text(item.notes.shown(), Modifier.fillMaxWidth().padding(16.dp), style = MaterialTheme.typography.bodyMedium) } }
             }
             if (item is WalletItem.PaymentCard) {
                 Spacer(Modifier.height(18.dp))
                 Text(
-                    "Stored for reference only. Tap-to-pay isn't available (see Settings › Contactless payments). The security code is never stored.",
+                    "Stored for reference only. Tap-to-pay isn't available (see Settings › Contactless payments).",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -303,10 +307,10 @@ private fun CardBack(item: WalletItem, modifier: Modifier = Modifier) {
     ) {
         Box(Modifier.fillMaxWidth().height(34.dp).background(Color.Black.copy(alpha = 0.55f))) // magnetic stripe look
         Spacer(Modifier.height(12.dp))
-        Text(item.label, color = Color.White, fontWeight = FontWeight.SemiBold, fontFamily = if (style.neon) FontFamily.Monospace else FontFamily.Default)
+        Text(item.label.shown(), color = Color.White, fontWeight = FontWeight.SemiBold, fontFamily = if (style.neon) FontFamily.Monospace else FontFamily.Default)
         Spacer(Modifier.height(6.dp))
         Text(
-            item.notes.ifBlank { "No notes yet. Tap Edit to add some." },
+            item.notes.shown().ifBlank { "No notes yet. Tap Edit to add some." },
             color = Color.White.copy(alpha = .85f), fontSize = 13.sp, maxLines = 5,
         )
     }
@@ -325,13 +329,13 @@ private fun LoginPanel(item: WalletItem.Login, revealed: Boolean) {
         val codeNow = totp.code(now)
         val left = totp.secondsLeft(now)
         SectionLabel("2FA code")
-        Panel {
+        Panel { Peek {
             Row(
                 Modifier.fillMaxWidth().clickable { copySensitive(context, "2FA code", codeNow) }.padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    codeNow.chunked(3).joinToString(" "), Modifier.weight(1f),
+                    codeNow.chunked(3).joinToString(" ").shown(), Modifier.weight(1f),
                     fontFamily = FontFamily.Monospace, fontSize = 34.sp, fontWeight = FontWeight.Bold,
                     color = if (left <= 5) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 )
@@ -340,6 +344,7 @@ private fun LoginPanel(item: WalletItem.Login, revealed: Boolean) {
                     Text("$left", style = MaterialTheme.typography.labelMedium)
                 }
             }
+            } // Peek
             Text("Tap the code to copy it", Modifier.padding(start = 16.dp, bottom = 10.dp), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -347,13 +352,15 @@ private fun LoginPanel(item: WalletItem.Login, revealed: Boolean) {
     if (item.username.isNotBlank() || item.password.isNotBlank()) {
         SectionLabel("Sign-in")
         Panel {
-            if (item.username.isNotBlank()) PanelRow(item.username, "Username", trailing = {
-                IconButton(onClick = { copySensitive(context, "Username", item.username) }) { Icon(Icons.Outlined.ContentCopy, "Copy username") }
-            })
+            if (item.username.isNotBlank()) Peek {
+                PanelRow(item.username.shown(), "Username", trailing = {
+                    IconButton(onClick = { copySensitive(context, "Username", item.username) }) { Icon(Icons.Outlined.ContentCopy, "Copy username") }
+                })
+            }
             if (item.password.isNotBlank()) {
                 val strength = PasswordGenerator.strength(item.password)
-                PanelRow(
-                    if (showPw) item.password else "•".repeat(12),
+                Peek { PanelRow(
+                    (if (showPw) item.password else "•".repeat(12)).shown(),
                     "Password · ${strength.label}",
                     trailing = {
                         Row {
@@ -363,12 +370,14 @@ private fun LoginPanel(item: WalletItem.Login, revealed: Boolean) {
                             IconButton(onClick = { copySensitive(context, "Password", item.password) }) { Icon(Icons.Outlined.ContentCopy, "Copy password") }
                         }
                     },
-                )
+                ) }
             }
             item.urls.forEach { u ->
-                PanelRow(u, "Website", trailing = {
-                    if (u.startsWith("http")) IconButton(onClick = { runCatching { uri.openUri(u) } }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, "Open $u") }
-                })
+                Peek {
+                    PanelRow(u.shown(), "Website", trailing = {
+                        if (u.startsWith("http")) IconButton(onClick = { runCatching { uri.openUri(u) } }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, "Open site") }
+                    })
+                }
             }
         }
     }
@@ -376,9 +385,11 @@ private fun LoginPanel(item: WalletItem.Login, revealed: Boolean) {
         TextButton(onClick = { showHistory = !showHistory }) { Text(if (showHistory) "Hide old passwords" else "Show ${item.passwordHistory.size} old password(s)") }
         if (showHistory) Panel {
             item.passwordHistory.forEach { old ->
-                PanelRow(old, null, trailing = {
-                    IconButton(onClick = { copySensitive(context, "Old password", old) }) { Icon(Icons.Outlined.ContentCopy, "Copy") }
-                })
+                Peek {
+                    PanelRow(old.shown(), null, trailing = {
+                        IconButton(onClick = { copySensitive(context, "Old password", old) }) { Icon(Icons.Outlined.ContentCopy, "Copy") }
+                    })
+                }
             }
         }
     }

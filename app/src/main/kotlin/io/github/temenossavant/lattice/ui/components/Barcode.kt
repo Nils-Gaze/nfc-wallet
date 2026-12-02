@@ -63,12 +63,17 @@ fun BarcodeView(value: String, format: BarcodeFormat, modifier: Modifier = Modif
                 Text("Can't draw this value as ${format.name.replace('_', ' ')}", color = Color(0xFF8A1C1C), textAlign = TextAlign.Center)
             }
         } else {
-            Image(
-                bmp, "Barcode", filterQuality = FilterQuality.None, contentScale = ContentScale.FillBounds,
-                modifier = if (square) Modifier.size(230.dp) else Modifier.fillMaxWidth().height(if (format == BarcodeFormat.PDF_417) 110.dp else 120.dp),
-            )
+            val hidden = isHidden()
+            Box(contentAlignment = Alignment.Center) {
+                Image(
+                    bmp, "Barcode", filterQuality = FilterQuality.None, contentScale = ContentScale.FillBounds,
+                    alpha = if (hidden) 0f else 1f,
+                    modifier = if (square) Modifier.size(230.dp) else Modifier.fillMaxWidth().height(if (format == BarcodeFormat.PDF_417) 110.dp else 120.dp),
+                )
+                if (hidden) Text("Hold to show", color = Color(0xFF666666), fontSize = 15.sp)
+            }
         }
-        Text(value, color = Color.Black, fontFamily = FontFamily.Monospace, fontSize = 14.sp, textAlign = TextAlign.Center,
+        Text(value.shown(), color = Color.Black, fontFamily = FontFamily.Monospace, fontSize = 14.sp, textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 10.dp), maxLines = 3)
     }
 }

@@ -46,12 +46,14 @@ import io.github.temenossavant.lattice.ui.screens.SettingsScreen
 import io.github.temenossavant.lattice.ui.screens.ShareScreen
 import io.github.temenossavant.lattice.ui.screens.UnlockScreen
 import io.github.temenossavant.lattice.ui.theme.LocalWalletStyle
+import io.github.temenossavant.lattice.ui.components.LocalPublicMode
 
 val LocalApp = staticCompositionLocalOf<LatticeApp> { error("No app") }
 
 @Composable
 fun LatticeRoot(app: LatticeApp) {
     val state by app.vault.state.collectAsStateWithLifecycle()
+    val publicMode by app.settings.publicMode.collectAsStateWithLifecycle()
     val style = LocalWalletStyle.current
     var glitch by remember { mutableStateOf(false) }
     var wasUnlocked by remember { mutableStateOf(false) }
@@ -60,7 +62,7 @@ fun LatticeRoot(app: LatticeApp) {
         if (unlocked && !wasUnlocked && style.neon) glitch = true
         wasUnlocked = unlocked
     }
-    CompositionLocalProvider(LocalApp provides app) {
+    CompositionLocalProvider(LocalApp provides app, LocalPublicMode provides publicMode) {
         Box(Modifier.fillMaxSize().screenBackground(MaterialTheme.colorScheme.background, style.neon)) {
             // Text without an explicit colour follows the theme.
             CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {

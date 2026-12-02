@@ -53,6 +53,15 @@ class SettingsStore(context: Context) {
     )
     val accent: StateFlow<Accent> = _accent.asStateFlow()
 
+    private val _publicMode = MutableStateFlow(prefs.getBoolean("publicMode", false))
+    /** Public mode: everything is scrambled until you press and hold it. */
+    val publicMode: StateFlow<Boolean> = _publicMode.asStateFlow()
+
+    fun setPublicMode(on: Boolean) {
+        prefs.edit().putBoolean("publicMode", on).apply()
+        _publicMode.value = on
+    }
+
     fun setAccent(a: Accent) {
         prefs.edit().putString("accent", a.name).apply()
         _accent.value = a

@@ -8,10 +8,21 @@ package io.github.temenossavant.lattice.core.id
  * bottom), and labelled dates/numbers on other cards (DOB, EXP, ISS, DL/ID numbers).
  */
 object IdText {
-    fun parse(raw: String): ScannedId? {
+    /**
+     * @param hint the kind of document the user said this is; its reader is tried first, which is
+     *        more reliable than guessing from keywords in imperfect OCR text.
+     */
+    fun parse(raw: String, hint: IdKind? = null): ScannedId? {
         val text = raw.replace('\r', '\n')
         val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         if (lines.isEmpty()) return null
+        when (hint) {
+            IdKind.PASSPORT -> mrz(lines)
+            IdKind.SSN -> ssn(lines)
+            IdKind.INSURANCE -> vehicleDoc(lines, insurance = true)
+            IdKind.REGISTRATION -> vehicleDoc(lines, insurance = false)
+            else -> null
+        }?.let { return it }
         mrz(lines)?.let { return it }
         val upper = text.uppercase()
         if ("SOCIAL SECURITY" in upper || "ESTABLISHED FOR" in upper) ssn(lines)?.let { return it }
@@ -78,7 +89,7 @@ object IdText {
         } ?: upperLines.firstNotNullOfOrNull { l -> Regex("(19[5-9]\\d|20[0-4]\\d)\\s+([A-Z]{3,}(?:\\s+[A-Z0-9\\-]{2,}){0,2})").find(l)?.value }
         val dates = generic(lines)
         if (insurance) {
-            val policy = valueAfter("POLICY NUMBER", "POLICY NO", "POLICY #", "POLICY")
+            val policy = valueAfter("POLICY NUMBER", "POLICY NO", "POLICY #", "POLICY", "POL NO", "POL #", "POL")
             val naic = valueAfter("NAIC", "NAIC NO", "NAIC #", pattern = Regex("\\d{5}"))
             val company = lines.firstOrNull { l ->
                 val u = l.uppercase()
@@ -95,7 +106,9 @@ object IdText {
                 issuer = company?.let(::titleCase).orEmpty(),
                 issueDate = eff,
                 expiryDate = exp.ifEmpty { dates?.expiryDate.orEmpty() },
-                extras = listOfNotNull(vehicle?.let { "Vehicle: ${titleCase(it)}" }, vin?.let { "VIN: $it" }, naic?.let { "NAIC: $it" }),
+                vin = vin.orEmpty(),
+                vehicle = vehicle?.let(::titleCase).orEmpty(),
+                extras = listOfNotNull(naic?.let { "NAIC: $it" }),
             )
         }
         val owner = valueAfter("OWNER", "REGISTERED OWNER", "NAME", pattern = Regex("[A-Z][A-Z' \\-]{3,40}[A-Z]"))
@@ -106,7 +119,8 @@ object IdText {
             documentNumber = plate.orEmpty(),
             issueDate = dates?.issueDate.orEmpty(),
             expiryDate = dateFor(lines, "EXPIRES", "EXPIRATION", "EXP", "VALID THRU", "VALID THROUGH").ifEmpty { dates?.expiryDate.orEmpty() },
-            extras = listOfNotNull(plate?.let { "Plate: $it" }, vehicle?.let { "Vehicle: ${titleCase(it)}" }, vin?.let { "VIN: $it" }),
+            vin = vin.orEmpty(),
+            vehicle = vehicle?.let(::titleCase).orEmpty(),
         )
     }
 

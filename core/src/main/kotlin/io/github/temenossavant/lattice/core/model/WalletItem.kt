@@ -122,6 +122,8 @@ sealed class WalletItem {
         override val favorite: Boolean = false,
         override val updatedAt: Long = 0,
         val address: String = "",
+        val vin: String = "",
+        val vehicle: String = "",
         /** Show the photo on the card face (otherwise it's only kept and shown on the detail screen). */
         val showPhoto: Boolean = false,
     ) : WalletItem() {

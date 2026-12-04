@@ -124,10 +124,16 @@ private fun fields(item: WalletItem): List<Pair<String, String>> = when (item) {
         "Issuer" to item.issuer, "Holder" to item.holderName, "Seat / zone" to item.seat,
         "Valid from" to item.validFrom, "Valid until" to item.validUntil,
     )
-    is WalletItem.IdDocument -> listOf(
-        "Type" to item.documentType, "Name" to item.fullName, "Number" to item.documentNumber,
-        "Issued by" to item.issuer, "Date of birth" to item.dateOfBirth, "Issued" to item.issueDate, "Expires" to item.expiryDate, "Address" to item.address,
-    )
+    is WalletItem.IdDocument -> {
+        val k = io.github.temenossavant.lattice.core.id.IdKind.of(item.documentType)
+        fun l(key: String, fallback: String) = k.fieldLabel(key) ?: fallback
+        listOf(
+            "Type" to item.documentType, l("fullName", "Name") to item.fullName, l("docNumber", "Number") to item.documentNumber,
+            l("issuer", "Issued by") to item.issuer, l("vehicle", "Vehicle") to item.vehicle, l("vin", "VIN") to item.vin,
+            l("dob", "Date of birth") to item.dateOfBirth, l("issued", "Issued") to item.issueDate, l("expires", "Expires") to item.expiryDate,
+            l("address", "Address") to item.address,
+        )
+    }
     is WalletItem.CryptoAddress -> listOf("Chain" to item.chain, "Address" to item.address)
     is WalletItem.Login -> emptyList() // shown by LoginPanel
     is WalletItem.Note -> emptyList()

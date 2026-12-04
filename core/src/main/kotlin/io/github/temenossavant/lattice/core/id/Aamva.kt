@@ -10,6 +10,8 @@ data class ScannedId(
     val issueDate: String = "",
     val expiryDate: String = "",
     val address: String = "",
+    val vin: String = "",
+    val vehicle: String = "",
     /** Extra lines for the notes (class, sex, height, eyes...). */
     val extras: List<String> = emptyList(),
 )

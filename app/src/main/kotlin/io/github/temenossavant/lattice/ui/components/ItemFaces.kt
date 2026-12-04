@@ -62,9 +62,20 @@ private fun faceLines(item: WalletItem, revealed: Boolean): Pair<String, List<Fa
         FaceLine("FROM", item.issuer), FaceLine("NAME", item.holderName), FaceLine("SEAT", item.seat),
         FaceLine("DATE", item.validFrom.ifBlank { item.validUntil }),
     )
-    is WalletItem.IdDocument -> "id" to listOf(
-        FaceLine("TYPE", item.documentType), FaceLine("NAME", item.fullName), FaceLine("NO.", item.documentNumber), FaceLine("EXP", item.expiryDate),
-    )
+    is WalletItem.IdDocument -> when (io.github.temenossavant.lattice.core.id.IdKind.of(item.documentType)) {
+        io.github.temenossavant.lattice.core.id.IdKind.INSURANCE -> "insurance" to listOf(
+            FaceLine("CO", item.issuer), FaceLine("POLICY", item.documentNumber), FaceLine("VEH", item.vehicle), FaceLine("EXP", item.expiryDate),
+        )
+        io.github.temenossavant.lattice.core.id.IdKind.REGISTRATION -> "registration" to listOf(
+            FaceLine("PLATE", item.documentNumber), FaceLine("VEH", item.vehicle), FaceLine("OWNER", item.fullName), FaceLine("EXP", item.expiryDate),
+        )
+        io.github.temenossavant.lattice.core.id.IdKind.SSN -> "ssn" to listOf(
+            FaceLine("NAME", item.fullName), FaceLine("SSN", item.documentNumber),
+        )
+        else -> "id" to listOf(
+            FaceLine("TYPE", item.documentType), FaceLine("NAME", item.fullName), FaceLine("NO.", item.documentNumber), FaceLine("EXP", item.expiryDate),
+        )
+    }
     is WalletItem.PaymentCard -> "card" to emptyList()
 }.let { (cmd, lines) -> cmd to lines.filter { it.value.isNotBlank() }.take(4) }
 
@@ -204,7 +215,7 @@ internal fun DocumentFace(item: WalletItem, revealed: Boolean, back: Boolean = f
                     }
                     Text(
                         l.value.shown(), color = ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        fontFamily = if (l.key == "PASS" || l.key == "ADDR" || l.key == "NO.") FontFamily.Monospace else FontFamily.Default,
+                        fontFamily = if (l.key in setOf("PASS", "ADDR", "NO.", "SSN", "POLICY", "PLATE")) FontFamily.Monospace else FontFamily.Default,
                     )
                 }
             }

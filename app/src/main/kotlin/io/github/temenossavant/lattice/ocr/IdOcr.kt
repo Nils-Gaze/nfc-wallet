@@ -45,6 +45,35 @@ object IdOcr {
         else Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(rotation.toFloat()) }, true)
     }
 
+    /**
+     * Cleans a photo up for text reading: grey, higher contrast, and scaled so text is big enough
+     * (Tesseract works best with letters roughly 20-40 px tall).
+     */
+    fun prepare(src: Bitmap): Bitmap {
+        val longSide = maxOf(src.width, src.height)
+        val scale = when {
+            longSide < 1600 -> 1600f / longSide
+            longSide > 2600 -> 2600f / longSide
+            else -> 1f
+        }
+        val w = (src.width * scale).toInt().coerceAtLeast(1)
+        val h = (src.height * scale).toInt().coerceAtLeast(1)
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(out)
+        val contrast = 1.35f
+        val shift = (-0.5f * contrast + 0.5f) * 255f
+        val grey = android.graphics.ColorMatrix().apply { setSaturation(0f) }
+        grey.postConcat(android.graphics.ColorMatrix(floatArrayOf(
+            contrast, 0f, 0f, 0f, shift,
+            0f, contrast, 0f, 0f, shift,
+            0f, 0f, contrast, 0f, shift,
+            0f, 0f, 0f, 1f, 0f,
+        )))
+        val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply { colorFilter = android.graphics.ColorMatrixColorFilter(grey) }
+        canvas.drawBitmap(src, null, android.graphics.Rect(0, 0, w, h), paint)
+        return out
+    }
+
     suspend fun read(context: Context, bitmap: Bitmap): String = withContext(Dispatchers.Default) {
         val api = TessBaseAPI()
         try {

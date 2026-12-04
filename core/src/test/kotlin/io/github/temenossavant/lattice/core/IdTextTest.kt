@@ -75,8 +75,8 @@ class VehicleDocsTest {
         assertEquals("2026-06-01", id.issueDate)
         assertEquals("2026-12-01", id.expiryDate)
         assertEquals("Jane Q Driver", id.fullName)
-        assertTrue(id.extras.contains("VIN: 2T1BURHE5KC123456"))
-        assertTrue(id.extras.any { it.startsWith("Vehicle: 2019 Toyota Corolla") })
+        assertEquals("2T1BURHE5KC123456", id.vin)
+        assertEquals("2019 Toyota Corolla", id.vehicle)
         assertTrue(id.extras.contains("NAIC: 12345"))
     }
 
@@ -94,6 +94,27 @@ class VehicleDocsTest {
         assertEquals("8ABC123", id.documentNumber)
         assertEquals("2027-03-15", id.expiryDate)
         assertEquals("John Public", id.fullName)
-        assertTrue(id.extras.contains("VIN: 1HGCM82633A004352"))
+        assertEquals("1HGCM82633A004352", id.vin)
+        assertEquals("2003 Honda", id.vehicle)
+    }
+}
+
+class IdKindTest {
+    @Test fun kindsFromText() {
+        val k = io.github.temenossavant.lattice.core.id.IdKind
+        assertEquals(io.github.temenossavant.lattice.core.id.IdKind.LICENCE, k.of("Driver's licence"))
+        assertEquals(io.github.temenossavant.lattice.core.id.IdKind.LICENCE, k.of("Drivers License"))
+        assertEquals(io.github.temenossavant.lattice.core.id.IdKind.PASSPORT, k.of("passport"))
+        assertEquals(io.github.temenossavant.lattice.core.id.IdKind.OTHER, k.of("Library card"))
+        assertEquals(null, io.github.temenossavant.lattice.core.id.IdKind.SSN.fieldLabel("dob"))
+        assertEquals("Policy number", io.github.temenossavant.lattice.core.id.IdKind.INSURANCE.fieldLabel("docNumber"))
+    }
+
+    @Test fun hintBeatsKeywords() {
+        val ocr = "GEICO\nPOL NO 4455667788\nEFFECTIVE 01/01/2026\nEXPIRATION 07/01/2026"
+        val id = io.github.temenossavant.lattice.core.id.IdText.parse(ocr, io.github.temenossavant.lattice.core.id.IdKind.INSURANCE)
+        assertEquals("Insurance card", id?.documentType)
+        assertEquals("4455667788", id?.documentNumber)
+        assertEquals("2026-07-01", id?.expiryDate)
     }
 }

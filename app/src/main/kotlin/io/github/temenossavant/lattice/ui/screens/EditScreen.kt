@@ -62,6 +62,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import com.journeyapps.barcodescanner.ScanContract
 import io.github.temenossavant.lattice.core.model.photo
+import io.github.temenossavant.lattice.core.id.IdKind
 import io.github.temenossavant.lattice.core.otp.Totp
 import io.github.temenossavant.lattice.core.passwords.PasswordGenerator
 import io.github.temenossavant.lattice.ui.components.Photos
@@ -94,7 +95,7 @@ private data class Field(
     val hint: String? = null,
 )
 
-private fun fieldsFor(cat: Category): List<Field> = when (cat) {
+private fun fieldsFor(cat: Category, kind: IdKind = IdKind.OTHER): List<Field> = when (cat) {
     Category.PAYMENT -> listOf(
         Field("label", "Name on this phone", hint = "e.g. Everyday debit"),
         Field("number", "Card number", KeyboardType.Number),
@@ -122,18 +123,24 @@ private fun fieldsFor(cat: Category): List<Field> = when (cat) {
         Field("until", "Valid until"),
         Field("notes", "Notes", multiline = true),
     )
-    Category.ID -> listOf(
-        Field("label", "Label", hint = "e.g. Driver's licence", caps = KeyboardCapitalization.Words),
-        Field("docType", "Document type", caps = KeyboardCapitalization.Words),
-        Field("fullName", "Full name", caps = KeyboardCapitalization.Words),
-        Field("docNumber", "Document number", caps = KeyboardCapitalization.Characters),
-        Field("issuer", "Issued by", caps = KeyboardCapitalization.Words),
-        Field("dob", "Date of birth"),
-        Field("issued", "Issue date"),
-        Field("expires", "Expiry date"),
-        Field("address", "Address", caps = KeyboardCapitalization.Words, multiline = true),
-        Field("notes", "Notes", multiline = true),
-    )
+    Category.ID -> buildList {
+        add(Field("label", "Label", hint = "e.g. ${kind.label}", caps = KeyboardCapitalization.Words))
+        if (kind == IdKind.OTHER) add(Field("docType", "Document type", caps = KeyboardCapitalization.Words, hint = "e.g. Library card, work badge"))
+        val specs = listOf(
+            Field("fullName", "", caps = KeyboardCapitalization.Words),
+            Field("docNumber", "", caps = KeyboardCapitalization.Characters,
+                keyboard = if (kind == IdKind.SSN) KeyboardType.Number else KeyboardType.Text),
+            Field("issuer", "", caps = KeyboardCapitalization.Words),
+            Field("vehicle", "", caps = KeyboardCapitalization.Words, hint = "e.g. 2019 Toyota Corolla"),
+            Field("vin", "", caps = KeyboardCapitalization.Characters),
+            Field("dob", "", hint = "YYYY-MM-DD"),
+            Field("issued", "", hint = "YYYY-MM-DD"),
+            Field("expires", "", hint = "YYYY-MM-DD"),
+            Field("address", "", caps = KeyboardCapitalization.Words, multiline = true),
+        )
+        specs.forEach { f -> kind.fieldLabel(f.key)?.let { add(f.copy(label = it)) } }
+        add(Field("notes", "Notes", multiline = true))
+    }
     Category.LOGIN -> listOf(
         Field("label", "Name", hint = "e.g. Email", caps = KeyboardCapitalization.Words),
         Field("username", "Username or email", KeyboardType.Email, KeyboardCapitalization.None),
@@ -170,7 +177,7 @@ private fun toValues(item: WalletItem): Map<String, String> = when (item) {
     )
     is WalletItem.IdDocument -> mapOf(
         "label" to item.label, "docType" to item.documentType, "fullName" to item.fullName, "docNumber" to item.documentNumber,
-        "issuer" to item.issuer, "dob" to item.dateOfBirth, "issued" to item.issueDate, "expires" to item.expiryDate, "address" to item.address, "notes" to item.notes, "showPhoto" to if (item.showPhoto) "1" else "",
+        "issuer" to item.issuer, "dob" to item.dateOfBirth, "issued" to item.issueDate, "expires" to item.expiryDate, "address" to item.address, "vin" to item.vin, "vehicle" to item.vehicle, "notes" to item.notes, "showPhoto" to if (item.showPhoto) "1" else "",
     )
     is WalletItem.CryptoAddress -> mapOf("label" to item.label, "chain" to item.chain, "address" to item.address, "notes" to item.notes)
     is WalletItem.Login -> mapOf(
@@ -216,6 +223,7 @@ private fun build(
             id, f("label").ifBlank { f("docType").ifBlank { "Document" } }, f("docType"), f("fullName"), f("docNumber"),
             f("issuer"), f("dob"), f("issued"), f("expires"), color, photo, f("notes"), favorite, now,
             address = f("address"), showPhoto = v["showPhoto"] == "1",
+            vin = f("vin").uppercase().filter { it.isLetterOrDigit() }, vehicle = f("vehicle"),
         )
         Category.LOGIN -> {
             val old = existing as? WalletItem.Login
@@ -269,6 +277,7 @@ fun EditScreen(
             }
         }
     }
+    val idKind = IdKind.of(values["docType"].orEmpty())
     var color by remember { mutableLongStateOf(draft?.color ?: existing?.color ?: defaultColor(category)) }
     var format by remember {
         mutableStateOf(
@@ -316,7 +325,10 @@ fun EditScreen(
 
     fun applyScanned(id: io.github.temenossavant.lattice.core.id.ScannedId, message: String) {
         fun put(k: String, v: String) { if (v.isNotBlank()) values[k] = v }
-        put("docType", id.documentType)
+        // Keep the type the user picked; only fill it in if they hadn't chosen one.
+        if (IdKind.of(values["docType"].orEmpty()) == IdKind.OTHER && values["docType"].isNullOrBlank()) put("docType", id.documentType)
+        put("vin", id.vin)
+        put("vehicle", id.vehicle)
         put("fullName", id.fullName)
         put("docNumber", id.documentNumber)
         put("issuer", id.issuer)
@@ -339,10 +351,10 @@ fun EditScreen(
         scope.launch {
             try {
                 val bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    io.github.temenossavant.lattice.ocr.IdOcr.load(context, uri)
+                    io.github.temenossavant.lattice.ocr.IdOcr.load(context, uri)?.let(io.github.temenossavant.lattice.ocr.IdOcr::prepare)
                 } ?: error("Couldn't open the photo")
                 val text = io.github.temenossavant.lattice.ocr.IdOcr.read(context, bmp)
-                val id = io.github.temenossavant.lattice.core.id.IdText.parse(text)
+                val id = io.github.temenossavant.lattice.core.id.IdText.parse(text, idKind.takeIf { it != IdKind.OTHER })
                 if (id == null) {
                     Toast.makeText(context, "Couldn't find ID details in that photo. Try again flat, close up and in good light.", Toast.LENGTH_LONG).show()
                 } else {
@@ -485,8 +497,22 @@ fun EditScreen(
                 }
             }
             if (category == Category.ID) {
+                SectionLabel("Type")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(IdKind.entries) { k ->
+                        FilterChip(
+                            selected = idKind == k,
+                            onClick = {
+                                val oldLabel = idKind.label
+                                values["docType"] = if (k == IdKind.OTHER) "" else k.label
+                                if (values["label"].isNullOrBlank() || values["label"] == oldLabel) values["label"] = if (k == IdKind.OTHER) "" else k.label
+                            },
+                            label = { Text(k.label) },
+                        )
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = { launchScan("id") }, modifier = Modifier.fillMaxWidth()) {
+                if (idKind in setOf(IdKind.LICENCE, IdKind.ID_CARD, IdKind.OTHER)) OutlinedButton(onClick = { launchScan("id") }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Outlined.QrCodeScanner, null)
                     Spacer(Modifier.size(8.dp))
                     Text("Fill in by scanning the licence barcode")
@@ -530,7 +556,7 @@ fun EditScreen(
             }
 
             SectionLabel("Details")
-            fieldsFor(category).forEach { fld ->
+            fieldsFor(category, idKind).forEach { fld ->
                 val err = when {
                     fld.key == "number" && numberDigits.length >= 12 && !PaymentCards.luhnValid(numberDigits) ->
                         "This number fails the card checksum. Double-check it."

@@ -74,6 +74,58 @@ object IdOcr {
         return out
     }
 
+    /** Black-and-white version (Otsu threshold): helps with glare, patterned backgrounds and faint print. */
+    fun binarize(grey: Bitmap): Bitmap {
+        val w = grey.width; val h = grey.height
+        val px = IntArray(w * h)
+        grey.getPixels(px, 0, w, 0, 0, w, h)
+        val hist = IntArray(256)
+        for (p in px) hist[p and 0xFF]++
+        val total = px.size
+        var sum = 0.0
+        for (i in 0..255) sum += i * hist[i].toDouble()
+        var sumB = 0.0; var wB = 0; var best = 0.0; var threshold = 128
+        for (t in 0..255) {
+            wB += hist[t]; if (wB == 0) continue
+            val wF = total - wB; if (wF == 0) break
+            sumB += t * hist[t].toDouble()
+            val mB = sumB / wB; val mF = (sum - sumB) / wF
+            val between = wB.toDouble() * wF * (mB - mF) * (mB - mF)
+            if (between > best) { best = between; threshold = t }
+        }
+        for (i in px.indices) px[i] = if ((px[i] and 0xFF) > threshold) -1 else -0x1000000
+        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+    }
+
+    /**
+     * Reads the photo several ways (cleaned-up and black-and-white images; whole-page and
+     * scattered-text layouts, which suits cards; and the bottom strip on its own for passports)
+     * and returns every reading, for [io.github.temenossavant.lattice.core.id.IdText.parseBest].
+     */
+    suspend fun readAll(context: Context, prepared: Bitmap, passport: Boolean): List<String> = withContext(Dispatchers.Default) {
+        val api = TessBaseAPI()
+        try {
+            if (!api.init(dataDir(context).absolutePath, "eng")) error("The text reader couldn't start")
+            val bw = binarize(prepared)
+            val passes = buildList {
+                add(prepared to TessBaseAPI.PageSegMode.PSM_AUTO)
+                add(prepared to TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
+                add(bw to TessBaseAPI.PageSegMode.PSM_AUTO)
+                if (passport) {
+                    val top = (prepared.height * 0.62f).toInt()
+                    add(Bitmap.createBitmap(prepared, 0, top, prepared.width, prepared.height - top) to TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK)
+                }
+            }
+            passes.map { (img, mode) ->
+                api.setPageSegMode(mode)
+                api.setImage(img)
+                api.getUTF8Text().orEmpty()
+            }
+        } finally {
+            api.recycle()
+        }
+    }
+
     suspend fun read(context: Context, bitmap: Bitmap): String = withContext(Dispatchers.Default) {
         val api = TessBaseAPI()
         try {

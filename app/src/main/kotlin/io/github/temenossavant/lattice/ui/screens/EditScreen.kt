@@ -353,8 +353,8 @@ fun EditScreen(
                 val bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     io.github.temenossavant.lattice.ocr.IdOcr.load(context, uri)?.let(io.github.temenossavant.lattice.ocr.IdOcr::prepare)
                 } ?: error("Couldn't open the photo")
-                val text = io.github.temenossavant.lattice.ocr.IdOcr.read(context, bmp)
-                val id = io.github.temenossavant.lattice.core.id.IdText.parse(text, idKind.takeIf { it != IdKind.OTHER })
+                val texts = io.github.temenossavant.lattice.ocr.IdOcr.readAll(context, bmp, passport = idKind == IdKind.PASSPORT || idKind == IdKind.OTHER)
+                val id = io.github.temenossavant.lattice.core.id.IdText.parseBest(texts, idKind.takeIf { it != IdKind.OTHER })
                 if (id == null) {
                     Toast.makeText(context, "Couldn't find ID details in that photo. Try again flat, close up and in good light.", Toast.LENGTH_LONG).show()
                 } else {
@@ -541,7 +541,7 @@ fun EditScreen(
                     }
                 }
                 Text(
-                    "Driver's licences and state IDs (US/Canada): scan the barcode on the back for exact details. For a Social Security card, passport, vehicle registration, insurance card or other ID, take a photo and the text is read for you. Everything happens on your phone; nothing is sent anywhere.",
+                    "Driver's licences and state IDs (US/Canada): scan the barcode on the back for exact details. For a Social Security card, passport, vehicle registration, insurance card or other ID, take a photo and the text is read for you. Best results: card flat on a dark surface, filling the photo, no glare. Everything happens on your phone; nothing is sent anywhere.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )

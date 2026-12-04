@@ -65,7 +65,7 @@ class VehicleDocsTest {
             POLICY NUMBER: AB-1234567-89
             EFFECTIVE DATE 06/01/2026   EXPIRATION DATE 12/01/2026
             YEAR MAKE MODEL 2019 TOYOTA COROLLA
-            VIN 2T1BURHE5KC123456
+            VIN 2T1BURHE6KC123456
             INSURED JANE Q DRIVER
         """.trimIndent()
         val id = io.github.temenossavant.lattice.core.id.IdText.parse(ocr)!!
@@ -75,7 +75,7 @@ class VehicleDocsTest {
         assertEquals("2026-06-01", id.issueDate)
         assertEquals("2026-12-01", id.expiryDate)
         assertEquals("Jane Q Driver", id.fullName)
-        assertEquals("2T1BURHE5KC123456", id.vin)
+        assertEquals("2T1BURHE6KC123456", id.vin)
         assertEquals("2019 Toyota Corolla", id.vehicle)
         assertTrue(id.extras.contains("NAIC: 12345"))
     }
@@ -116,5 +116,30 @@ class IdKindTest {
         assertEquals("Insurance card", id?.documentType)
         assertEquals("4455667788", id?.documentNumber)
         assertEquals("2026-07-01", id?.expiryDate)
+    }
+}
+
+class ChecksumTest {
+    private val C = io.github.temenossavant.lattice.core.id.Checksums
+
+    @Test fun vinCheckDigitAndRepair() {
+        assertTrue(C.vinValid("1HGCM82633A004352"))
+        // OCR read the 8 as a B and the 0s as Os.
+        assertEquals("1HGCM82633A004352", C.repairVin("1HGCMB2633AOO4352"))
+    }
+
+    @Test fun mrzRepair() {
+        // ICAO sample: document number L898902C3, check digit 6.
+        assertEquals("L898902C3", C.repairMrz("L898902C3", '6', digitsOnly = false))
+        assertEquals("740812", C.repairMrz("74O8I2", '2', digitsOnly = true))
+    }
+
+    @Test fun bestOfSeveralPasses() {
+        val a = "SOCIAL SECURITY\n123-45-6789\nESTABLISHED FOR\n"
+        val b = "SOCIAL SECURITY\n123-45-6789\nESTABLISHED FOR\nJOHN Q PUBLIC\n"
+        val c = "SOCIAL SECURITY\n128-45-6789\nESTABLISHED FOR\nJOHN Q PUBLIC\n"
+        val id = io.github.temenossavant.lattice.core.id.IdText.parseBest(listOf(a, b, c))!!
+        assertEquals("123-45-6789", id.documentNumber)
+        assertEquals("John Q Public", id.fullName)
     }
 }

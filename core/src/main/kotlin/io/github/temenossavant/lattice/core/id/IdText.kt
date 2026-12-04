@@ -74,12 +74,12 @@ object IdText {
             }
             return null
         }
-        fun isVin(t: String) = VIN.matches(t) && t.count(Char::isDigit) >= 5
+        fun isVin(t: String) = t.length == 17 && t.count(Char::isDigit) >= 5 && Checksums.repairVin(t)?.let { VIN.matches(it) } == true
         val vin = upperLines.firstNotNullOfOrNull { l ->
             val tokens = l.split(Regex("[^A-Z0-9]+")).filter { it.isNotEmpty() }
             tokens.firstOrNull(::isVin)
-                ?: tokens.joinToString("").let { joined -> VIN.findAll(joined.replace(Regex("^.*?VIN"), "")).map { it.value }.firstOrNull(::isVin) }
-        }
+                ?: tokens.joinToString("").let { joined -> Regex("[A-Z0-9]{17}").findAll(joined.replace(Regex("^.*?VIN"), "")).map { it.value }.firstOrNull(::isVin) }
+        }?.let { Checksums.repairVin(it) }
         val plate = valueAfter("PLATE", "LICENSE PLATE", "PLATE NO", "LIC NO", "LICENSE NO", pattern = Regex("[A-Z0-9]{2,8}"))
         val year = Regex("(?<!\\d)(19[5-9]\\d|20[0-4]\\d)(?!\\d)")
         val vehicle = upperLines.firstNotNullOfOrNull { l ->
@@ -137,11 +137,12 @@ object IdText {
         val names = l1.substring(5).split("<<", limit = 2)
         val surname = names[0].replace('<', ' ').trim()
         val given = names.getOrNull(1)?.replace('<', ' ')?.trim().orEmpty()
-        val number = l2.substring(0, 9).replace("<", "")
+        // Each of these fields has a check digit; use it to correct misread characters.
+        val number = Checksums.repairMrz(l2.substring(0, 9), digit(l2[9]), digitsOnly = false).replace("<", "")
         val nationality = l2.substring(10, 13).replace("<", "")
-        val dob = mrzDate(fixDigits(l2.substring(13, 19)), past = true)
+        val dob = mrzDate(Checksums.repairMrz(l2.substring(13, 19), digit(l2[19]), digitsOnly = true), past = true)
         val sex = l2[20]
-        val exp = mrzDate(fixDigits(l2.substring(21, 27)), past = false)
+        val exp = mrzDate(Checksums.repairMrz(l2.substring(21, 27), digit(l2[27]), digitsOnly = true), past = false)
         return ScannedId(
             documentType = "Passport",
             fullName = titleCase(listOf(given, surname).filter { it.isNotEmpty() }.joinToString(" ").replace(Regex("[^A-Z ]"), "")),
@@ -206,6 +207,37 @@ object IdText {
     }
 
     private fun iso(y: Int, m: Int, d: Int) = if (m in 1..12 && d in 1..31 && y in 1900..2200) "%04d-%02d-%02d".format(y, m, d) else ""
+
+    private fun digit(c: Char) = when (c) { 'O', 'Q', 'D' -> '0'; 'I', 'L' -> '1'; 'S' -> '5'; 'B' -> '8'; 'Z' -> '2'; 'G' -> '6'; else -> c }
+
+    /**
+     * Reads several OCR passes of the same photo (different clean-ups and layouts) and combines
+     * them: the pass that found the most fields leads, and blanks are filled from the others.
+     */
+    fun parseBest(texts: List<String>, hint: IdKind? = null): ScannedId? {
+        val results = texts.mapNotNull { parse(it, hint) }
+        if (results.isEmpty()) return null
+        fun score(r: ScannedId) = listOf(r.fullName, r.documentNumber, r.issuer, r.dateOfBirth, r.issueDate, r.expiryDate, r.address, r.vin, r.vehicle)
+            .count { it.isNotBlank() } + (if (r.vin.isNotEmpty() && Checksums.vinValid(r.vin)) 2 else 0)
+        // Same document type as the majority, so one odd pass can't flip a passport into "ID".
+        val type = results.groupingBy { it.documentType }.eachCount().maxByOrNull { it.value }?.key
+        val sorted = results.filter { it.documentType == type }.sortedByDescending(::score)
+        fun pick(get: (ScannedId) -> String): String {
+            // Most common non-blank value; ties go to the best-scoring pass.
+            val vals = sorted.map(get).filter { it.isNotBlank() }
+            if (vals.isEmpty()) return ""
+            val counts = vals.groupingBy { it }.eachCount()
+            val top = counts.values.max()
+            return vals.first { counts[it] == top }
+        }
+        val best = sorted.first()
+        return best.copy(
+            fullName = pick { it.fullName }, documentNumber = pick { it.documentNumber }, issuer = pick { it.issuer },
+            dateOfBirth = pick { it.dateOfBirth }, issueDate = pick { it.issueDate }, expiryDate = pick { it.expiryDate },
+            address = pick { it.address }, vin = pick { it.vin }, vehicle = pick { it.vehicle },
+            extras = sorted.flatMap { it.extras }.distinctBy { it.substringBefore(':') },
+        )
+    }
 
     /** Common OCR confusions inside numbers. */
     private fun fixDigits(s: String) = s.map {

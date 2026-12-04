@@ -15,6 +15,8 @@ object IdText {
         mrz(lines)?.let { return it }
         val upper = text.uppercase()
         if ("SOCIAL SECURITY" in upper || "ESTABLISHED FOR" in upper) ssn(lines)?.let { return it }
+        if (Regex("INSURANCE|POLICY|INSURED|NAIC|INSURER").containsMatchIn(upper)) vehicleDoc(lines, insurance = true)?.let { return it }
+        if (Regex("REGISTRATION|\\bVIN\\b|PLATE|LICENSE NO|VEHICLE").containsMatchIn(upper)) vehicleDoc(lines, insurance = false)?.let { return it }
         return generic(lines)
     }
 
@@ -41,6 +43,71 @@ object IdText {
         val letters = l.count { it.isLetter() }
         val words = l.split(' ').filter { it.isNotBlank() }
         return letters >= 4 && letters >= l.count { !it.isWhitespace() } * 0.85 && words.size in 2..5
+    }
+
+    // ---- Vehicle registration and auto insurance cards ----
+
+    /** 17 characters, letters except I/O/Q, with at least a few digits. */
+    private val VIN = Regex("""(?<![A-Z0-9])([A-HJ-NPR-Z0-9]{17})(?![A-Z0-9])""")
+
+    private fun vehicleDoc(lines: List<String>, insurance: Boolean): ScannedId? {
+        val upperLines = lines.map { it.uppercase() }
+        fun valueAfter(vararg labels: String, pattern: Regex = Regex("[A-Z0-9][A-Z0-9\\- ]{2,24}[A-Z0-9]")): String? {
+            for ((i, u) in upperLines.withIndex()) {
+                for (lab in labels) {
+                    val at = Regex("(?<![A-Z])" + Regex.escape(lab) + "(?![A-Z])").find(u) ?: continue
+                    val rest = u.substring(at.range.last + 1).trimStart(' ', ':', '#', '.', '-')
+                    pattern.find(rest)?.let { return it.value.trim() }
+                    upperLines.getOrNull(i + 1)?.let { next -> pattern.find(next)?.let { return it.value.trim() } }
+                }
+            }
+            return null
+        }
+        fun isVin(t: String) = VIN.matches(t) && t.count(Char::isDigit) >= 5
+        val vin = upperLines.firstNotNullOfOrNull { l ->
+            val tokens = l.split(Regex("[^A-Z0-9]+")).filter { it.isNotEmpty() }
+            tokens.firstOrNull(::isVin)
+                ?: tokens.joinToString("").let { joined -> VIN.findAll(joined.replace(Regex("^.*?VIN"), "")).map { it.value }.firstOrNull(::isVin) }
+        }
+        val plate = valueAfter("PLATE", "LICENSE PLATE", "PLATE NO", "LIC NO", "LICENSE NO", pattern = Regex("[A-Z0-9]{2,8}"))
+        val year = Regex("(?<!\\d)(19[5-9]\\d|20[0-4]\\d)(?!\\d)")
+        val vehicle = upperLines.firstNotNullOfOrNull { l ->
+            if (!Regex("MAKE|MODEL|YEAR|VEHICLE|\\bYR\\b").containsMatchIn(l)) null
+            else l.replace(Regex("\\b(YEAR|MAKE|MODEL|VEHICLE|YR|DESCRIPTION)\\b[:/]?"), " ").replace(Regex("\\s+"), " ").trim()
+                .takeIf { it.length in 3..40 && year.containsMatchIn(it) }
+        } ?: upperLines.firstNotNullOfOrNull { l -> Regex("(19[5-9]\\d|20[0-4]\\d)\\s+([A-Z]{3,}(?:\\s+[A-Z0-9\\-]{2,}){0,2})").find(l)?.value }
+        val dates = generic(lines)
+        if (insurance) {
+            val policy = valueAfter("POLICY NUMBER", "POLICY NO", "POLICY #", "POLICY")
+            val naic = valueAfter("NAIC", "NAIC NO", "NAIC #", pattern = Regex("\\d{5}"))
+            val company = lines.firstOrNull { l ->
+                val u = l.uppercase()
+                Regex("INSURANCE (COMPANY|CO|GROUP)|MUTUAL|CASUALTY|INDEMNITY|ASSURANCE|UNDERWRITERS").containsMatchIn(u) && l.count { it.isLetter() } >= 6
+            }?.trim()
+            val insured = valueAfter("INSURED", "NAMED INSURED", "NAME OF INSURED", pattern = Regex("[A-Z][A-Z' \\-]{3,40}[A-Z]"))
+            val eff = dateFor(lines, "EFFECTIVE", "EFF", "FROM")
+            val exp = dateFor(lines, "EXPIRATION", "EXPIRES", "EXP", "TO")
+            if (policy == null && vin == null && company == null) return null
+            return ScannedId(
+                documentType = "Insurance card",
+                fullName = insured?.let(::titleCase).orEmpty(),
+                documentNumber = policy.orEmpty(),
+                issuer = company?.let(::titleCase).orEmpty(),
+                issueDate = eff,
+                expiryDate = exp.ifEmpty { dates?.expiryDate.orEmpty() },
+                extras = listOfNotNull(vehicle?.let { "Vehicle: ${titleCase(it)}" }, vin?.let { "VIN: $it" }, naic?.let { "NAIC: $it" }),
+            )
+        }
+        val owner = valueAfter("OWNER", "REGISTERED OWNER", "NAME", pattern = Regex("[A-Z][A-Z' \\-]{3,40}[A-Z]"))
+        if (plate == null && vin == null) return null
+        return ScannedId(
+            documentType = "Vehicle registration",
+            fullName = owner?.let(::titleCase).orEmpty(),
+            documentNumber = plate.orEmpty(),
+            issueDate = dates?.issueDate.orEmpty(),
+            expiryDate = dateFor(lines, "EXPIRES", "EXPIRATION", "EXP", "VALID THRU", "VALID THROUGH").ifEmpty { dates?.expiryDate.orEmpty() },
+            extras = listOfNotNull(plate?.let { "Plate: $it" }, vehicle?.let { "Vehicle: ${titleCase(it)}" }, vin?.let { "VIN: $it" }),
+        )
     }
 
     // ---- Passport machine-readable zone (TD3: 2 lines of 44) ----
@@ -91,9 +158,8 @@ object IdText {
     private val DATE = Regex("""(?<!\d)(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4}|\d{2})(?!\d)""")
     private val ISO = Regex("""(?<!\d)(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})(?!\d)""")
 
-    private fun generic(lines: List<String>): ScannedId? {
-        fun dateAfter(vararg labels: String): String {
-            for ((idx, l) in lines.withIndex()) {
+    private fun dateFor(lines: List<String>, vararg labels: String): String {
+        for ((idx, l) in lines.withIndex()) {
                 val u = l.uppercase()
                 val at = labels.map { lab -> Regex("""(?<![A-Z])$lab(?![A-Z])""").find(u)?.range?.last ?: -1 }.filter { it >= 0 }.minOrNull() ?: continue
                 val rest = fixDigits(l.substring(at + 1)) + " " + fixDigits(lines.getOrNull(idx + 1).orEmpty())
@@ -104,8 +170,11 @@ object IdText {
                     return iso(y, m.groupValues[1].toInt(), m.groupValues[2].toInt())
                 }
             }
-            return ""
-        }
+        return ""
+    }
+
+    private fun generic(lines: List<String>): ScannedId? {
+        fun dateAfter(vararg labels: String) = dateFor(lines, *labels)
         val dob = dateAfter("DOB", "BIRTH", "BORN", "DATE OF BIRTH")
         val exp = dateAfter("EXP", "EXPIRES", "EXPIRY", "EXPIRATION", "VALID UNTIL")
         val iss = dateAfter("ISS", "ISSUED", "ISSUE DATE")

@@ -55,3 +55,45 @@ class IdTextTest {
         assertNull(IdText.parse(""))
     }
 }
+
+class VehicleDocsTest {
+    @Test fun insuranceCard() {
+        val ocr = """
+            ACME MUTUAL INSURANCE COMPANY
+            AUTOMOBILE INSURANCE IDENTIFICATION CARD
+            NAIC NO 12345
+            POLICY NUMBER: AB-1234567-89
+            EFFECTIVE DATE 06/01/2026   EXPIRATION DATE 12/01/2026
+            YEAR MAKE MODEL 2019 TOYOTA COROLLA
+            VIN 2T1BURHE5KC123456
+            INSURED JANE Q DRIVER
+        """.trimIndent()
+        val id = io.github.temenossavant.lattice.core.id.IdText.parse(ocr)!!
+        assertEquals("Insurance card", id.documentType)
+        assertEquals("AB-1234567-89", id.documentNumber)
+        assertEquals("Acme Mutual Insurance Company", id.issuer)
+        assertEquals("2026-06-01", id.issueDate)
+        assertEquals("2026-12-01", id.expiryDate)
+        assertEquals("Jane Q Driver", id.fullName)
+        assertTrue(id.extras.contains("VIN: 2T1BURHE5KC123456"))
+        assertTrue(id.extras.any { it.startsWith("Vehicle: 2019 Toyota Corolla") })
+        assertTrue(id.extras.contains("NAIC: 12345"))
+    }
+
+    @Test fun registration() {
+        val ocr = """
+            VEHICLE REGISTRATION CARD
+            LICENSE PLATE 8ABC123
+            VIN 1HGCM82633A004352
+            YEAR 2003 MAKE HONDA
+            REGISTERED OWNER JOHN PUBLIC
+            EXPIRES 03/15/2027
+        """.trimIndent()
+        val id = io.github.temenossavant.lattice.core.id.IdText.parse(ocr)!!
+        assertEquals("Vehicle registration", id.documentType)
+        assertEquals("8ABC123", id.documentNumber)
+        assertEquals("2027-03-15", id.expiryDate)
+        assertEquals("John Public", id.fullName)
+        assertTrue(id.extras.contains("VIN: 1HGCM82633A004352"))
+    }
+}

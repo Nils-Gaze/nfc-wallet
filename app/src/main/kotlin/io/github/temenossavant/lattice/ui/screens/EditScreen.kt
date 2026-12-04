@@ -515,7 +515,7 @@ fun EditScreen(
                     }
                 }
                 Text(
-                    "Driver's licences and state IDs (US/Canada): scan the barcode on the back for exact details. For a Social Security card, passport or other ID, take a photo and the text is read for you. Everything happens on your phone; nothing is sent anywhere.",
+                    "Driver's licences and state IDs (US/Canada): scan the barcode on the back for exact details. For a Social Security card, passport, vehicle registration, insurance card or other ID, take a photo and the text is read for you. Everything happens on your phone; nothing is sent anywhere.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )

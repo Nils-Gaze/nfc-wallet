@@ -84,6 +84,8 @@ android {
         textReport = true
     }
     packaging {
+        // Compress the OCR engine's native libraries: a much smaller download, unpacked once on install.
+        jniLibs.useLegacyPackaging = true
         resources.excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")
     }
 }

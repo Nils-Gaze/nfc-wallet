@@ -1,3 +1,6 @@
+import java.net.URI
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -119,10 +122,10 @@ val fetchTessdata by tasks.registering {
         val f = out.get().asFile
         if (f.exists() && f.length() > 1_000_000) return@doLast
         f.parentFile.mkdirs()
-        val url = java.net.URI("https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/eng.traineddata").toURL()
+        val url = URI("https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/eng.traineddata").toURL()
         url.openStream().use { input -> f.outputStream().use { input.copyTo(it) } }
         if (f.length() < 1_000_000) throw GradleException("Downloading eng.traineddata failed (${f.length()} bytes)")
-        val sha = java.security.MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
+        val sha = MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
         logger.lifecycle("eng.traineddata: ${f.length()} bytes, sha256 $sha")
     }
 }

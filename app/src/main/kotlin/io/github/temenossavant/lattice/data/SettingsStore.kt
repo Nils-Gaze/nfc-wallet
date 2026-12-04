@@ -121,6 +121,11 @@ class SettingsStore(context: Context) {
         set(v) = prefs.edit().putString("reminderSchedule", v).apply()
 
     // Quick access (widget / tile): only the item id is stored, never its contents.
+    /** Yes/no only: whether the real vault has a licence/ID/passport usable for name & address autofill. */
+    var hasIdentity: Boolean
+        get() = prefs.getBoolean("hasIdentity", false)
+        set(v) = prefs.edit().putBoolean("hasIdentity", v).apply()
+
     var quickItemId: String?
         get() = prefs.getString("quickItem", null)
         set(v) = prefs.edit().putString("quickItem", v).apply()

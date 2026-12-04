@@ -49,6 +49,7 @@ class LatticeApp : Application() {
             autoBackup.schedule(items)
             reminders.reschedule(items)
             QuickAccess.refresh(this)
+            settings.hasIdentity = io.github.temenossavant.lattice.core.autofill.IdentityProfile.fromItems(items).isNotEmpty()
         }
     }
 }

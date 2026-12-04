@@ -50,6 +50,11 @@ class LatticeAutofillService : AutofillService() {
         val form = CardForm.parse(structure)
         if (form.hasNumber) return fillCards(request, form, callback)
         val login = LoginForm.parse(structure)
+        // Sign-in forms win; otherwise name/address/birthday forms are filled from your IDs.
+        if (!login.hasPassword) {
+            val identity = IdentityForm.parse(structure)
+            if (!identity.isEmpty) return fillIdentity(request, identity, callback)
+        }
         if (login.isEmpty) return callback.onSuccess(null)
 
         val state = app.vault.state.value
@@ -92,6 +97,26 @@ class LatticeAutofillService : AutofillService() {
                 presentation(this, "Lattice Wallet", "Unlock to fill a saved card"),
             )
             .setSaveInfo(form.saveInfo())
+            .build()
+        callback.onSuccess(response)
+    }
+
+    private fun fillIdentity(request: FillRequest, form: IdentityForm, callback: FillCallback) {
+        val state = app.vault.state.value
+        if (state is VaultState.Unlocked && !state.decoy) {
+            callback.onSuccess(form.response(this, state.items))
+            return
+        }
+        // Only offer "unlock" if the wallet actually holds an ID with your details (a yes/no flag
+        // saved while unlocked), so address forms aren't cluttered for people who don't use this.
+        if (!app.settings.hasIdentity) return callback.onSuccess(null)
+        @Suppress("DEPRECATION")
+        val response = FillResponse.Builder()
+            .setAuthentication(
+                form.fields.map { it.id }.toTypedArray(),
+                authSender(request.id, AutofillAuthActivity.MODE_IDENTITY),
+                presentation(this, "Lattice Wallet", "Unlock to fill your name and address"),
+            )
             .build()
         callback.onSuccess(response)
     }

@@ -22,6 +22,7 @@ class AutofillAuthActivity : FragmentActivity() {
         const val EXTRA_MODE = "mode"
         const val MODE_CARD = "card"
         const val MODE_LOGIN = "login"
+        const val MODE_IDENTITY = "identity"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,11 +36,12 @@ class AutofillAuthActivity : FragmentActivity() {
             intent.getParcelableExtra(AutofillManager.EXTRA_ASSIST_STRUCTURE)
         }
         if (structure == null) return cancel()
-        val login = intent.getStringExtra(EXTRA_MODE) == MODE_LOGIN
+        val mode = intent.getStringExtra(EXTRA_MODE)
+        val login = mode == MODE_LOGIN
         val app = application as LatticeApp
 
         lifecycleScope.launch {
-            when (val r = Biometrics.authenticate(this@AutofillAuthActivity, if (login) "Fill a password" else "Fill a card", "Unlock Lattice Wallet")) {
+            when (val r = Biometrics.authenticate(this@AutofillAuthActivity, when (mode) { MODE_LOGIN -> "Fill a password"; MODE_IDENTITY -> "Fill your details"; else -> "Fill a card" }, "Unlock Lattice Wallet")) {
                 AuthResult.Success -> {}
                 is AuthResult.Error -> { Toast.makeText(this@AutofillAuthActivity, r.message, Toast.LENGTH_SHORT).show(); return@launch cancel() }
                 AuthResult.Cancelled -> return@launch cancel()
@@ -50,7 +52,12 @@ class AutofillAuthActivity : FragmentActivity() {
                 Toast.makeText(this@AutofillAuthActivity, "Couldn't open the vault", Toast.LENGTH_SHORT).show()
                 return@launch cancel()
             }
-            val response = if (login) {
+            val response = if (mode == MODE_IDENTITY) {
+                IdentityForm.parse(structure).response(this@AutofillAuthActivity, items) ?: run {
+                    Toast.makeText(this@AutofillAuthActivity, "No licence, ID or passport with your details yet", Toast.LENGTH_SHORT).show()
+                    return@launch cancel()
+                }
+            } else if (login) {
                 val form = LoginForm.parse(structure)
                 if (form.matches(items).isEmpty()) {
                     Toast.makeText(this@AutofillAuthActivity, "No saved login for this app or site", Toast.LENGTH_SHORT).show()

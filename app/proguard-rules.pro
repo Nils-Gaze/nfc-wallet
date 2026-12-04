@@ -12,3 +12,7 @@
 -keep class org.bouncycastle.crypto.generators.Argon2BytesGenerator { *; }
 -dontwarn org.bouncycastle.**
 -dontwarn javax.naming.**
+
+# Tesseract OCR: native code looks up these classes and fields by name.
+-keep class com.googlecode.tesseract.android.** { *; }
+-keep class com.googlecode.leptonica.android.** { *; }

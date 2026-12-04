@@ -24,6 +24,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Nfc
 import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -312,6 +314,78 @@ fun EditScreen(
         pendingNfc.value = null
     }
 
+    fun applyScanned(id: io.github.temenossavant.lattice.core.id.ScannedId, message: String) {
+        fun put(k: String, v: String) { if (v.isNotBlank()) values[k] = v }
+        put("docType", id.documentType)
+        put("fullName", id.fullName)
+        put("docNumber", id.documentNumber)
+        put("issuer", id.issuer)
+        put("dob", id.dateOfBirth)
+        put("issued", id.issueDate)
+        put("expires", id.expiryDate)
+        put("address", id.address)
+        if (values["label"].isNullOrBlank() && id.documentType.isNotBlank()) values["label"] = id.documentType
+        val notes = values["notes"].orEmpty()
+        val extra = id.extras.filter { it !in notes }
+        if (extra.isNotEmpty()) values["notes"] = (listOf(notes).filter { it.isNotBlank() } + extra).joinToString("\n")
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    }
+
+    // Reading an ID from a photo (offline OCR).
+    var ocrBusy by remember { mutableStateOf(false) }
+    val ocrFile = remember { java.io.File(context.cacheDir, "ocr/id.jpg") }
+    fun runOcr(uri: android.net.Uri) {
+        ocrBusy = true
+        scope.launch {
+            try {
+                val bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    io.github.temenossavant.lattice.ocr.IdOcr.load(context, uri)
+                } ?: error("Couldn't open the photo")
+                val text = io.github.temenossavant.lattice.ocr.IdOcr.read(context, bmp)
+                val id = io.github.temenossavant.lattice.core.id.IdText.parse(text)
+                if (id == null) {
+                    Toast.makeText(context, "Couldn't find ID details in that photo. Try again flat, close up and in good light.", Toast.LENGTH_LONG).show()
+                } else {
+                    applyScanned(id, "Filled from the photo. Text reading isn't perfect, so check every field before saving.")
+                }
+            } catch (e: Exception) {
+                io.github.temenossavant.lattice.data.CrashLog.record("reading ID photo", e)
+                Toast.makeText(context, "Couldn't read the photo: ${e.message}", Toast.LENGTH_LONG).show()
+            } finally {
+                ocrBusy = false
+                ocrFile.delete()
+            }
+        }
+    }
+    val takeIdPhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        if (ok) runOcr(android.net.Uri.fromFile(ocrFile)) else ocrFile.delete()
+    }
+    val pickIdPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) runOcr(uri) }
+
+    // The app declares the CAMERA permission (for the barcode scanner), so Android requires it to be
+    // granted before we can ask the camera app for a photo too.
+    var afterCameraGrant by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val next = afterCameraGrant
+        afterCameraGrant = null
+        if (granted) next?.invoke() else Toast.makeText(context, "Allow camera access to take a photo", Toast.LENGTH_LONG).show()
+    }
+    fun withCamera(action: () -> Unit) {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            action()
+        } else {
+            afterCameraGrant = action
+            app.suppressNextLock = true
+            cameraPermission.launch(android.Manifest.permission.CAMERA)
+        }
+    }
+    fun launchIdPhoto() = withCamera {
+        ocrFile.parentFile?.mkdirs()
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", ocrFile)
+        app.suppressNextLock = true
+        takeIdPhoto.launch(uri)
+    }
+
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         val text = result.contents ?: return@rememberLauncherForActivityResult
         if (scanTarget == "id") {
@@ -319,20 +393,7 @@ fun EditScreen(
             if (id == null) {
                 Toast.makeText(context, "That isn't a driver's licence or ID barcode. Try the big barcode on the back.", Toast.LENGTH_LONG).show()
             } else {
-                fun put(k: String, v: String) { if (v.isNotBlank()) values[k] = v }
-                put("docType", id.documentType)
-                put("fullName", id.fullName)
-                put("docNumber", id.documentNumber)
-                put("issuer", id.issuer)
-                put("dob", id.dateOfBirth)
-                put("issued", id.issueDate)
-                put("expires", id.expiryDate)
-                put("address", id.address)
-                if (values["label"].isNullOrBlank()) values["label"] = id.documentType
-                val notes = values["notes"].orEmpty()
-                val extra = id.extras.filter { it !in notes }
-                if (extra.isNotEmpty()) values["notes"] = (listOf(notes).filter { it.isNotBlank() } + extra).joinToString("\n")
-                Toast.makeText(context, "Filled from the barcode. Check the details, then save.", Toast.LENGTH_LONG).show()
+                applyScanned(id, "Filled from the barcode. Check the details, then save.")
             }
         } else if (scanTarget == "totp") {
             if (Totp.parse(text) != null) {
@@ -430,8 +491,31 @@ fun EditScreen(
                     Spacer(Modifier.size(8.dp))
                     Text("Fill in by scanning the licence barcode")
                 }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(enabled = !ocrBusy, onClick = { launchIdPhoto() }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Outlined.PhotoCamera, null)
+                        Spacer(Modifier.size(8.dp))
+                        Text("Read a photo")
+                    }
+                    OutlinedButton(enabled = !ocrBusy, onClick = {
+                        app.suppressNextLock = true
+                        pickIdPhoto.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Outlined.Image, null)
+                        Spacer(Modifier.size(8.dp))
+                        Text("From gallery")
+                    }
+                }
+                if (ocrBusy) {
+                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.size(10.dp))
+                        Text("Reading the photo…", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 Text(
-                    "US and Canadian driver's licences and state IDs: scan the big barcode on the back. It's read on your phone; nothing is sent anywhere.",
+                    "Driver's licences and state IDs (US/Canada): scan the barcode on the back for exact details. For a Social Security card, passport or other ID, take a photo and the text is read for you. Everything happens on your phone; nothing is sent anywhere.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )
@@ -511,7 +595,7 @@ fun EditScreen(
             if (category in setOf(Category.PAYMENT, Category.LOYALTY, Category.PASS, Category.ID)) {
                 SectionLabel("Card photo")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { app.suppressNextLock = true; takePhoto.launch(null) }) { Text("Take photo") }
+                    OutlinedButton(onClick = { withCamera { app.suppressNextLock = true; takePhoto.launch(null) } }) { Text("Take photo") }
                     OutlinedButton(onClick = {
                         app.suppressNextLock = true
                         pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))

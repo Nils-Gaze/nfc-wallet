@@ -15,7 +15,12 @@ android {
         targetSdk = 35
         versionCode = 102
         versionName = "1.0.2"
+        // Native OCR libraries: phones (ARM) and x86_64 emulators/Chromebooks only, to keep the APK small.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
+
+    // English OCR model, fetched at build time (see fetchTessdata below) and packed as an asset.
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/tessdata"))
 
     signingConfigs {
         // Shared, public test key so every CI debug build can update the previous one in place
@@ -82,6 +87,8 @@ android {
 
 dependencies {
     implementation(project(":core"))
+    implementation(libs.tesseract4android)
+    implementation(libs.androidx.exifinterface)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
@@ -102,3 +109,21 @@ dependencies {
     implementation(libs.zxing.android.embedded)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
+
+// Tesseract's English model ("fast" variant, Apache-2.0) from the official tessdata_fast repo,
+// pinned to the 4.1.0 tag. Downloaded once into build/ rather than committed (it's ~4 MB).
+val fetchTessdata by tasks.registering {
+    val out = layout.buildDirectory.file("generated/tessdata/tessdata/eng.traineddata")
+    outputs.file(out)
+    doLast {
+        val f = out.get().asFile
+        if (f.exists() && f.length() > 1_000_000) return@doLast
+        f.parentFile.mkdirs()
+        val url = java.net.URI("https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/eng.traineddata").toURL()
+        url.openStream().use { input -> f.outputStream().use { input.copyTo(it) } }
+        if (f.length() < 1_000_000) throw GradleException("Downloading eng.traineddata failed (${f.length()} bytes)")
+        val sha = java.security.MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
+        logger.lifecycle("eng.traineddata: ${f.length()} bytes, sha256 $sha")
+    }
+}
+tasks.named("preBuild") { dependsOn(fetchTessdata) }

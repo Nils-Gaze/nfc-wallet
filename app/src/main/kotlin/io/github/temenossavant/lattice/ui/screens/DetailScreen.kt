@@ -125,7 +125,7 @@ private fun fields(item: WalletItem): List<Pair<String, String>> = when (item) {
     )
     is WalletItem.IdDocument -> listOf(
         "Type" to item.documentType, "Name" to item.fullName, "Number" to item.documentNumber,
-        "Issued by" to item.issuer, "Date of birth" to item.dateOfBirth, "Issued" to item.issueDate, "Expires" to item.expiryDate,
+        "Issued by" to item.issuer, "Date of birth" to item.dateOfBirth, "Issued" to item.issueDate, "Expires" to item.expiryDate, "Address" to item.address,
     )
     is WalletItem.CryptoAddress -> listOf("Chain" to item.chain, "Address" to item.address)
     is WalletItem.Login -> emptyList() // shown by LoginPanel

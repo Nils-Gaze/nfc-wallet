@@ -117,6 +117,7 @@ sealed class WalletItem {
         override val notes: String = "",
         override val favorite: Boolean = false,
         override val updatedAt: Long = 0,
+        val address: String = "",
     ) : WalletItem() {
         override val category get() = Category.ID
     }

@@ -129,6 +129,7 @@ private fun fieldsFor(cat: Category): List<Field> = when (cat) {
         Field("dob", "Date of birth"),
         Field("issued", "Issue date"),
         Field("expires", "Expiry date"),
+        Field("address", "Address", caps = KeyboardCapitalization.Words, multiline = true),
         Field("notes", "Notes", multiline = true),
     )
     Category.LOGIN -> listOf(
@@ -167,7 +168,7 @@ private fun toValues(item: WalletItem): Map<String, String> = when (item) {
     )
     is WalletItem.IdDocument -> mapOf(
         "label" to item.label, "docType" to item.documentType, "fullName" to item.fullName, "docNumber" to item.documentNumber,
-        "issuer" to item.issuer, "dob" to item.dateOfBirth, "issued" to item.issueDate, "expires" to item.expiryDate, "notes" to item.notes,
+        "issuer" to item.issuer, "dob" to item.dateOfBirth, "issued" to item.issueDate, "expires" to item.expiryDate, "address" to item.address, "notes" to item.notes,
     )
     is WalletItem.CryptoAddress -> mapOf("label" to item.label, "chain" to item.chain, "address" to item.address, "notes" to item.notes)
     is WalletItem.Login -> mapOf(
@@ -212,6 +213,7 @@ private fun build(
         Category.ID -> WalletItem.IdDocument(
             id, f("label").ifBlank { f("docType").ifBlank { "Document" } }, f("docType"), f("fullName"), f("docNumber"),
             f("issuer"), f("dob"), f("issued"), f("expires"), color, photo, f("notes"), favorite, now,
+            address = f("address"),
         )
         Category.LOGIN -> {
             val old = existing as? WalletItem.Login
@@ -312,7 +314,27 @@ fun EditScreen(
 
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         val text = result.contents ?: return@rememberLauncherForActivityResult
-        if (scanTarget == "totp") {
+        if (scanTarget == "id") {
+            val id = io.github.temenossavant.lattice.core.id.Aamva.parse(text)
+            if (id == null) {
+                Toast.makeText(context, "That isn't a driver's licence or ID barcode. Try the big barcode on the back.", Toast.LENGTH_LONG).show()
+            } else {
+                fun put(k: String, v: String) { if (v.isNotBlank()) values[k] = v }
+                put("docType", id.documentType)
+                put("fullName", id.fullName)
+                put("docNumber", id.documentNumber)
+                put("issuer", id.issuer)
+                put("dob", id.dateOfBirth)
+                put("issued", id.issueDate)
+                put("expires", id.expiryDate)
+                put("address", id.address)
+                if (values["label"].isNullOrBlank()) values["label"] = id.documentType
+                val notes = values["notes"].orEmpty()
+                val extra = id.extras.filter { it !in notes }
+                if (extra.isNotEmpty()) values["notes"] = (listOf(notes).filter { it.isNotBlank() } + extra).joinToString("\n")
+                Toast.makeText(context, "Filled from the barcode. Check the details, then save.", Toast.LENGTH_LONG).show()
+            }
+        } else if (scanTarget == "totp") {
             if (Totp.parse(text) != null) {
                 values["totp"] = text
                 Totp.parse(text)?.let { spec ->
@@ -352,8 +374,8 @@ fun EditScreen(
         app.suppressNextLock = true
         scanner.launch(
             ScanOptions()
-                .setDesiredBarcodeFormats(ScanOptions.ALL_CODE_TYPES)
-                .setPrompt("Line up the barcode inside the frame")
+                .setDesiredBarcodeFormats(if (target == "id") listOf(ScanOptions.PDF_417) else ScanOptions.ALL_CODE_TYPES)
+                .setPrompt(if (target == "id") "Line up the big barcode on the back of the licence" else "Line up the barcode inside the frame")
                 .setBeepEnabled(false)
                 .setOrientationLocked(false),
         )
@@ -400,6 +422,19 @@ fun EditScreen(
                     Spacer(Modifier.size(8.dp))
                     Text("Fill in by tapping the card on your phone")
                 }
+            }
+            if (category == Category.ID) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = { launchScan("id") }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Outlined.QrCodeScanner, null)
+                    Spacer(Modifier.size(8.dp))
+                    Text("Fill in by scanning the licence barcode")
+                }
+                Text(
+                    "US and Canadian driver's licences and state IDs: scan the big barcode on the back. It's read on your phone; nothing is sent anywhere.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
             if (category == Category.LOYALTY || category == Category.PASS || category == Category.CRYPTO) {
                 Spacer(Modifier.height(8.dp))

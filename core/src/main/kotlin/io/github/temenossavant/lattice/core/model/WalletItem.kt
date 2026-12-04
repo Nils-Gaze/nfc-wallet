@@ -75,6 +75,8 @@ sealed class WalletItem {
         override val notes: String = "",
         override val favorite: Boolean = false,
         override val updatedAt: Long = 0,
+        /** Show the photo on the card face (otherwise it's only kept and shown on the detail screen). */
+        val showPhoto: Boolean = false,
     ) : WalletItem() {
         override val category get() = Category.LOYALTY
     }
@@ -96,6 +98,8 @@ sealed class WalletItem {
         override val notes: String = "",
         override val favorite: Boolean = false,
         override val updatedAt: Long = 0,
+        /** Show the photo on the card face (otherwise it's only kept and shown on the detail screen). */
+        val showPhoto: Boolean = false,
     ) : WalletItem() {
         override val category get() = Category.PASS
     }
@@ -118,6 +122,8 @@ sealed class WalletItem {
         override val favorite: Boolean = false,
         override val updatedAt: Long = 0,
         val address: String = "",
+        /** Show the photo on the card face (otherwise it's only kept and shown on the detail screen). */
+        val showPhoto: Boolean = false,
     ) : WalletItem() {
         override val category get() = Category.ID
     }
@@ -191,6 +197,15 @@ fun WalletItem.withMeta(favorite: Boolean = this.favorite, updatedAt: Long = thi
     is WalletItem.Note -> copy(favorite = favorite, updatedAt = updatedAt, color = color)
     is WalletItem.CryptoAddress -> copy(favorite = favorite, updatedAt = updatedAt, color = color)
 }
+
+/** Whether the item's face should be its photo rather than the terminal/document look. */
+val WalletItem.showsPhotoOnFace: Boolean
+    get() = when (this) {
+        is WalletItem.LoyaltyCard -> showPhoto && photo.isNotEmpty()
+        is WalletItem.Pass -> showPhoto && photo.isNotEmpty()
+        is WalletItem.IdDocument -> showPhoto && photo.isNotEmpty()
+        else -> false
+    }
 
 /** Base64 JPEG photo of the physical item, if the type supports one and it's set. */
 val WalletItem.photo: String

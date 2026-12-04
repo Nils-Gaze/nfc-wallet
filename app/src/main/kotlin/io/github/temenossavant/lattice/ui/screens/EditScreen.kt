@@ -162,15 +162,15 @@ private fun toValues(item: WalletItem): Map<String, String> = when (item) {
     )
     is WalletItem.LoyaltyCard -> mapOf(
         "label" to item.label, "memberId" to item.memberId, "barcode" to item.barcodeValue,
-        "memberName" to item.memberName, "balance" to item.balance, "notes" to item.notes,
+        "memberName" to item.memberName, "balance" to item.balance, "notes" to item.notes, "showPhoto" to if (item.showPhoto) "1" else "",
     )
     is WalletItem.Pass -> mapOf(
         "label" to item.label, "issuer" to item.issuer, "barcode" to item.barcodeValue, "holder" to item.holderName,
-        "seat" to item.seat, "from" to item.validFrom, "until" to item.validUntil, "notes" to item.notes,
+        "seat" to item.seat, "from" to item.validFrom, "until" to item.validUntil, "notes" to item.notes, "showPhoto" to if (item.showPhoto) "1" else "",
     )
     is WalletItem.IdDocument -> mapOf(
         "label" to item.label, "docType" to item.documentType, "fullName" to item.fullName, "docNumber" to item.documentNumber,
-        "issuer" to item.issuer, "dob" to item.dateOfBirth, "issued" to item.issueDate, "expires" to item.expiryDate, "address" to item.address, "notes" to item.notes,
+        "issuer" to item.issuer, "dob" to item.dateOfBirth, "issued" to item.issueDate, "expires" to item.expiryDate, "address" to item.address, "notes" to item.notes, "showPhoto" to if (item.showPhoto) "1" else "",
     )
     is WalletItem.CryptoAddress -> mapOf("label" to item.label, "chain" to item.chain, "address" to item.address, "notes" to item.notes)
     is WalletItem.Login -> mapOf(
@@ -206,16 +206,16 @@ private fun build(
         }
         Category.LOYALTY -> WalletItem.LoyaltyCard(
             id, f("label").ifBlank { "Loyalty card" }, f("memberName"), f("memberId"), f("barcode"), format, f("balance"),
-            color, photo, f("notes"), favorite, now,
+            color, photo, f("notes"), favorite, now, showPhoto = v["showPhoto"] == "1",
         )
         Category.PASS -> WalletItem.Pass(
             id, f("label").ifBlank { "Pass" }, f("issuer"), f("holder"), f("from"), f("until"), f("seat"), f("barcode"), format,
-            color, photo, f("notes"), favorite, now,
+            color, photo, f("notes"), favorite, now, showPhoto = v["showPhoto"] == "1",
         )
         Category.ID -> WalletItem.IdDocument(
             id, f("label").ifBlank { f("docType").ifBlank { "Document" } }, f("docType"), f("fullName"), f("docNumber"),
             f("issuer"), f("dob"), f("issued"), f("expires"), color, photo, f("notes"), favorite, now,
-            address = f("address"),
+            address = f("address"), showPhoto = v["showPhoto"] == "1",
         )
         Category.LOGIN -> {
             val old = existing as? WalletItem.Login
@@ -601,6 +601,19 @@ fun EditScreen(
                         pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }) { Text("Choose") }
                     if (photo.isNotEmpty()) TextButton(onClick = { photo = "" }) { Text("Remove") }
+                }
+                if (photo.isNotEmpty() && category != Category.PAYMENT) {
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Show photo on the card", style = MaterialTheme.typography.bodyLarge)
+                            Text("Off: the photo is saved and shown only when you open this item.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = values["showPhoto"] == "1",
+                            onCheckedChange = { values["showPhoto"] = if (it) "1" else "" },
+                        )
+                    }
                 }
                 Text("The card colour is picked from the photo automatically. Photos stay inside the encrypted vault.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

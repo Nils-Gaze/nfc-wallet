@@ -73,6 +73,7 @@ import io.github.temenossavant.lattice.core.card.CardNetwork
 import io.github.temenossavant.lattice.core.card.PaymentCards
 import io.github.temenossavant.lattice.core.model.WalletItem
 import io.github.temenossavant.lattice.core.model.withMeta
+import io.github.temenossavant.lattice.core.model.photo
 import io.github.temenossavant.lattice.core.otp.Totp
 import io.github.temenossavant.lattice.core.passwords.PasswordGenerator
 import io.github.temenossavant.lattice.ui.LocalApp
@@ -235,6 +236,20 @@ fun DetailScreen(
                 SectionLabel(if (item is WalletItem.CryptoAddress) "Receive" else "Show at the counter")
                 Peek { BarcodeView(code.first, code.second, Modifier.fillMaxWidth()) }
             }
+            if (item !is WalletItem.PaymentCard && item.photo.isNotEmpty()) {
+                SectionLabel("Photo")
+                val img = remember(item.photo) { io.github.temenossavant.lattice.ui.components.Photos.decode(item.photo) }
+                if (img != null) Peek {
+                    val hidden = io.github.temenossavant.lattice.ui.components.isHidden()
+                    Box(Modifier.fillMaxWidth().clip(style.tileShape), contentAlignment = Alignment.Center) {
+                        androidx.compose.foundation.Image(
+                            img, "Photo of ${item.label}", Modifier.fillMaxWidth(),
+                            contentScale = androidx.compose.ui.layout.ContentScale.FillWidth, alpha = if (hidden) 0f else 1f,
+                        )
+                        if (hidden) Text("Hold to show", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
             if (item is WalletItem.Login) LoginPanel(item, revealed)
             if (item is WalletItem.Note) {
                 SectionLabel("Note")
@@ -302,7 +317,7 @@ fun DetailScreen(
 
 /** Back of the card: notes and a few key facts, in the card's colour. */
 @Composable
-private fun CardBack(item: WalletItem, modifier: Modifier = Modifier) {
+internal fun CardBack(item: WalletItem, modifier: Modifier = Modifier) {
     val style = LocalWalletStyle.current
     val base = Color(item.color)
     Column(

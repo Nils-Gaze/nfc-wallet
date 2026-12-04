@@ -2,7 +2,14 @@ package io.github.temenossavant.lattice.ui.screens
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import io.github.temenossavant.lattice.ui.components.ItemBack
+import io.github.temenossavant.lattice.ui.components.Peek
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.ViewAgenda
@@ -52,6 +59,7 @@ fun CategoryScreen(
     val sorted = items.sortedWith(compareByDescending<WalletItem> { it.favorite }.thenBy { it.label.lowercase() })
     // Wallet stack: cards overlap like a physical wallet; "fan out" spreads them into a list.
     var fanned by rememberSaveable { mutableStateOf(sorted.size <= 2) }
+    var flippedId by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
@@ -92,7 +100,50 @@ fun CategoryScreen(
                     contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = pad.calculateTopPadding() + 8.dp, bottom = 120.dp),
                     verticalArrangement = Arrangement.spacedBy(spacing),
                 ) {
-                    items(sorted, key = { it.id }) { CardFace(it, Modifier.clickable { onOpenItem(it.id) }) }
+                    items(sorted, key = { it.id }) { item ->
+                        FlipCard(
+                            item,
+                            flipped = flippedId == item.id,
+                            // Tap flips this card (and turns any other one back over); tap again flips it back.
+                            onTap = { flippedId = if (flippedId == item.id) null else item.id },
+                            onOpen = { onOpenItem(item.id) },
+                            // A flipped card sits on top of the stack so its back is fully visible.
+                            modifier = Modifier.zIndex(if (flippedId == item.id) 1f else 0f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A card in the list. Tap flips it over to show its back (notes, or a note's text) with an Open
+ * button; tap again flips it back. Long-press opens it straight away.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun FlipCard(item: WalletItem, flipped: Boolean, onTap: () -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val rotation by androidx.compose.animation.core.animateFloatAsState(
+        if (flipped) 180f else 0f, androidx.compose.animation.core.tween(400), label = "flip",
+    )
+    Box(
+        modifier
+            .graphicsLayer { rotationY = rotation; cameraDistance = 14f * density }
+            .combinedClickable(onClick = onTap, onLongClick = onOpen, onLongClickLabel = "Open"),
+    ) {
+        if (rotation <= 90f) {
+            CardFace(item)
+        } else {
+            Box(Modifier.graphicsLayer { rotationY = 180f }) {
+                Peek { if (item is WalletItem.PaymentCard) CardBack(item) else ItemBack(item) }
+                FilledTonalButton(
+                    onClick = onOpen,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
+                ) {
+                    Text("Open")
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp))
                 }
             }
         }

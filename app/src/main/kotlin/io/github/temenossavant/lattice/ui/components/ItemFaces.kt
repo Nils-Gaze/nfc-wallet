@@ -70,7 +70,8 @@ private fun faceLines(item: WalletItem, revealed: Boolean): Pair<String, List<Fa
 
 /** The back of an item: its notes. */
 private fun backLines(item: WalletItem): Pair<String, List<FaceLine>> =
-    "cat notes" to item.notes.lines().filter { it.isNotBlank() }.take(4).map { FaceLine("", it) }
+    if (item is WalletItem.Note) "cat note" to item.text.lines().filter { it.isNotBlank() }.take(5).map { FaceLine("", it) }.ifEmpty { listOf(FaceLine("", "(empty note)")) }
+    else "cat notes" to item.notes.lines().filter { it.isNotBlank() }.take(4).map { FaceLine("", it) }
         .ifEmpty { listOf(FaceLine("", "No notes yet. Tap Edit to add some.")) }
 
 /** Back of a non-card item, in the same style as its front. */

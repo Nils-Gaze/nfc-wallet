@@ -40,6 +40,7 @@ import io.github.temenossavant.lattice.core.card.CardNetwork
 import io.github.temenossavant.lattice.core.card.PaymentCards
 import io.github.temenossavant.lattice.core.model.WalletItem
 import io.github.temenossavant.lattice.core.model.photo
+import io.github.temenossavant.lattice.core.model.showsPhotoOnFace
 import io.github.temenossavant.lattice.ui.theme.LocalWalletStyle
 
 /** ID-1 card ratio (85.60 × 53.98 mm). */
@@ -59,7 +60,7 @@ fun CardFace(item: WalletItem, modifier: Modifier = Modifier, revealed: Boolean 
 private fun CardFaceBody(item: WalletItem, revealed: Boolean) {
     val style = LocalWalletStyle.current
     // Only payment cards look like cards; everything else is a terminal screen (Neon) or a document (Clean).
-    if (item !is WalletItem.PaymentCard) {
+    if (item !is WalletItem.PaymentCard && !item.showsPhotoOnFace) {
         if (style.neon) TerminalFace(item, revealed) else DocumentFace(item, revealed)
         return
     }

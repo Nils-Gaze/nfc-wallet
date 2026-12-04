@@ -38,6 +38,7 @@ class LatticeApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        io.github.temenossavant.lattice.data.CrashLog.install(this)
         settings = SettingsStore(this)
         sealer = KeystoreSealer()
         val storage = FileVaultStorage(File(filesDir, "vault"))

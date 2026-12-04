@@ -13,6 +13,7 @@ import android.service.autofill.SaveRequest
 import io.github.temenossavant.lattice.LatticeApp
 import io.github.temenossavant.lattice.core.model.WalletItem
 import io.github.temenossavant.lattice.data.VaultState
+import io.github.temenossavant.lattice.data.CrashLog
 import kotlinx.coroutines.launch
 
 /**
@@ -30,7 +31,20 @@ import kotlinx.coroutines.launch
 class LatticeAutofillService : AutofillService() {
     private val app get() = application as LatticeApp
 
+    /**
+     * Autofill runs on every form in every app, so an unexpected screen must never be able to
+     * crash Lattice: any error is recorded and the request is simply left unanswered.
+     */
     override fun onFillRequest(request: FillRequest, cancellationSignal: CancellationSignal, callback: FillCallback) {
+        try {
+            fill(request, callback)
+        } catch (e: Exception) {
+            CrashLog.record("autofill (fill)", e)
+            runCatching { callback.onSuccess(null) }
+        }
+    }
+
+    private fun fill(request: FillRequest, callback: FillCallback) {
         val structure = request.fillContexts.lastOrNull()?.structure ?: return callback.onSuccess(null)
         if (structure.activityComponent?.packageName == packageName || !app.vault.hasVault) return callback.onSuccess(null)
         val form = CardForm.parse(structure)
@@ -83,6 +97,15 @@ class LatticeAutofillService : AutofillService() {
     }
 
     override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) {
+        try {
+            save(request, callback)
+        } catch (e: Exception) {
+            CrashLog.record("autofill (save)", e)
+            runCatching { callback.onFailure("Couldn't save to Lattice Wallet.") }
+        }
+    }
+
+    private fun save(request: SaveRequest, callback: SaveCallback) {
         val structure = request.fillContexts.lastOrNull()?.structure ?: return callback.onSuccess()
         val form = CardForm.parse(structure)
         val item: WalletItem = if (form.hasNumber) {
@@ -95,7 +118,8 @@ class LatticeAutofillService : AutofillService() {
                 app.vault.saveFromAutofill(item)
                 callback.onSuccess()
             } catch (e: Exception) {
-                callback.onFailure("Couldn't save to Lattice Wallet.")
+                CrashLog.record("autofill (saving item)", e)
+                runCatching { callback.onFailure("Couldn't save to Lattice Wallet.") }
             }
         }
     }

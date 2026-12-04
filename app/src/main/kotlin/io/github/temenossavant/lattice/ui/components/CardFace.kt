@@ -58,6 +58,11 @@ fun CardFace(item: WalletItem, modifier: Modifier = Modifier, revealed: Boolean 
 @Composable
 private fun CardFaceBody(item: WalletItem, revealed: Boolean) {
     val style = LocalWalletStyle.current
+    // Only payment cards look like cards; everything else is a terminal screen (Neon) or a document (Clean).
+    if (item !is WalletItem.PaymentCard) {
+        if (style.neon) TerminalFace(item, revealed) else DocumentFace(item, revealed)
+        return
+    }
     val photo = remember(item.photo) { Photos.decode(item.photo) }
     // Neon: a slow diagonal light sweep across the card.
     val sweep = if (style.neon) {

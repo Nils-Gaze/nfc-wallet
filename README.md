@@ -23,6 +23,13 @@ A free, open-source Android wallet and password manager for payment cards, login
 - **Backups you control.** One-off `.lattice` files protected by a passphrase (Argon2id + AES-256-GCM).
 - **Crypto (early).** You can save watch-only receive addresses and show them as QR codes. The app never stores private keys.
 
+## Install
+
+- **Obtainium** (automatic updates straight from GitHub): [add Lattice Wallet to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Nils-Gaze/nfc-wallet), or in Obtainium tap *Add app* and paste `https://github.com/Nils-Gaze/nfc-wallet`.
+- **IzzyOnDroid**: requested; this line will link to it once it's listed.
+- **Direct download**: the APK on the [latest release](https://github.com/Nils-Gaze/nfc-wallet/releases/latest). Each release lists the SHA-256 fingerprint of the signing certificate so you can check it (for example with AppVerifier).
+- **F-Droid**: planned once the app has been maintained for a few months, as F-Droid asks of new apps.
+
 ### What it doesn't do (yet)
 
 **Tap-to-pay at shop terminals.** Real contactless payments need per-transaction cryptograms from card-network tokenization services (Visa VTS, Mastercard MDES). Those require commercial agreements and proprietary SDKs. The code has an extension point for a payment provider (`ContactlessPaymentProvider`), but nothing implements it. See [docs/PAYMENTS.md](docs/PAYMENTS.md).

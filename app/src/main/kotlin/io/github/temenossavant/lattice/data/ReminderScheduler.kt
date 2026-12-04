@@ -123,10 +123,14 @@ class ReminderScheduler(private val context: Context, private val settings: Sett
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val app = context.applicationContext as LatticeApp
-        when (intent.action) {
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> app.reminders.arm()
-            else -> intent.getStringExtra("line")?.let { app.reminders.show(it) }
+        try {
+            val app = context.applicationContext as LatticeApp
+            when (intent.action) {
+                Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> app.reminders.arm()
+                else -> intent.getStringExtra("line")?.let { app.reminders.show(it) }
+            }
+        } catch (e: Exception) {
+            CrashLog.record("reminders", e)
         }
     }
 }

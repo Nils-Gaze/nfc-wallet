@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Nfc
@@ -367,6 +368,21 @@ fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
                     runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
                 }
                 PanelRow("Lattice Wallet $version", "Free software under the GNU GPL v3 or later. No ads, no trackers, no Google services.")
+                var crashes by remember { mutableStateOf(io.github.temenossavant.lattice.data.CrashLog.count()) }
+                PanelRow(
+                    "Crash reports",
+                    if (crashes == 0) "None saved. If the app ever crashes, the details are kept here (on this phone only) so you can send them in a bug report."
+                    else "$crashes saved. Tap to copy them for a bug report. They hold the error and where it happened in the code, not your wallet data.",
+                    Icons.Outlined.BugReport,
+                    onClick = if (crashes == 0) null else ({
+                        val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                        cm?.setPrimaryClip(android.content.ClipData.newPlainText("Lattice crash reports", io.github.temenossavant.lattice.data.CrashLog.all()))
+                        Toast.makeText(context, "Crash reports copied", Toast.LENGTH_SHORT).show()
+                    }),
+                    trailing = if (crashes == 0) null else ({
+                        TextButton(onClick = { io.github.temenossavant.lattice.data.CrashLog.clear(); crashes = 0 }) { Text("Clear") }
+                    }),
+                )
             }
             if (busy) Text("Working…", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.primary)
         }

@@ -168,7 +168,7 @@ fun DetailScreen(
         topBar = {
             WalletTopBar(item.category.singular, onBack) {
                 IconButton(onClick = {
-                    scope.launch { app.vault.upsert(item.withMeta(favorite = !item.favorite, updatedAt = System.currentTimeMillis())) }
+                    scope.launch { runCatching { app.vault.upsert(item.withMeta(favorite = !item.favorite, updatedAt = System.currentTimeMillis())) }.onFailure { io.github.temenossavant.lattice.data.CrashLog.record("favourite", it) } }
                 }) {
                     Icon(if (item.favorite) Icons.Filled.Star else Icons.Outlined.StarBorder, if (item.favorite) "Remove from quick access" else "Add to quick access")
                 }
@@ -288,7 +288,7 @@ fun DetailScreen(
                 TextButton(onClick = {
                     confirmDelete = false
                     if (app.settings.quickItemId == item.id) app.settings.quickItemId = null
-                    scope.launch { app.vault.delete(item.id) } // the nav host leaves this screen once the item is gone
+                    scope.launch { runCatching { app.vault.delete(item.id) }.onFailure { io.github.temenossavant.lattice.data.CrashLog.record("delete", it) } } // the nav host leaves this screen once the item is gone
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },

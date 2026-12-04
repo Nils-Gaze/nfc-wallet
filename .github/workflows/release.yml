@@ -45,9 +45,14 @@ jobs:
           if gh release view "$V" >/dev/null 2>&1; then echo "::error::Release $V already exists; bump versionName"; exit 1; fi
           cp app/build/outputs/apk/release/app-release.apk "lattice-wallet-${V}.apk"
           sha256sum "lattice-wallet-${V}.apk" > "lattice-wallet-${V}.apk.sha256"
-          NOTES="fastlane/metadata/android/en-US/changelogs/$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts).txt"
+          CHANGES="fastlane/metadata/android/en-US/changelogs/$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts).txt"
+          # Signing certificate fingerprint, so people (and IzzyOnDroid/Obtainium/AppVerifier) can check the APK.
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1 || true)
+          CERT=$("$APKSIGNER" verify --print-certs "lattice-wallet-${V}.apk" | grep -m1 'SHA-256 digest' | awk '{print $NF}' || true)
+          echo "Signing certificate SHA-256: $CERT"
+          { cat "$CHANGES"; echo; echo "Signing certificate SHA-256: \`$CERT\`"; } > "$RUNNER_TEMP/notes.md"
           gh release create "$V" "lattice-wallet-${V}.apk" "lattice-wallet-${V}.apk.sha256" \
-            --title "Lattice Wallet ${V#v}" --notes-file "$NOTES" --target "$GITHUB_SHA"
+            --title "Lattice Wallet ${V#v}" --notes-file "$RUNNER_TEMP/notes.md" --target "$GITHUB_SHA" --latest
       - name: Clean up key
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks"

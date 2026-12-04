@@ -13,6 +13,7 @@ import android.widget.RemoteViews
 import io.github.temenossavant.lattice.LatticeApp
 import io.github.temenossavant.lattice.MainActivity
 import io.github.temenossavant.lattice.R
+import io.github.temenossavant.lattice.data.CrashLog
 
 /**
  * Home-screen widget and Quick Settings tile. Both just open the app straight to your chosen
@@ -29,16 +30,21 @@ object QuickAccess {
         PendingIntent.getActivity(context, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     fun refresh(context: Context) {
-        val mgr = AppWidgetManager.getInstance(context)
-        val ids = mgr.getAppWidgetIds(ComponentName(context, QuickWidget::class.java))
-        if (ids.isNotEmpty()) QuickWidget.update(context, mgr, ids)
+        try {
+            val mgr = AppWidgetManager.getInstance(context)
+            val ids = mgr.getAppWidgetIds(ComponentName(context, QuickWidget::class.java))
+            if (ids.isNotEmpty()) QuickWidget.update(context, mgr, ids)
+        } catch (e: Exception) {
+            CrashLog.record("widget refresh", e)
+        }
         runCatching { TileService.requestListeningState(context, ComponentName(context, QuickTileService::class.java)) }
     }
 }
 
 class QuickWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) =
-        update(context, appWidgetManager, appWidgetIds)
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        try { update(context, appWidgetManager, appWidgetIds) } catch (e: Exception) { CrashLog.record("widget", e) }
+    }
 
     companion object {
         fun update(context: Context, mgr: AppWidgetManager, ids: IntArray) {

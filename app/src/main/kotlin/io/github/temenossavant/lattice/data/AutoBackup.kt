@@ -35,7 +35,7 @@ class AutoBackup(private val context: Context, private val settings: SettingsSto
         pending?.cancel()
         pending = scope.launch {
             delay(4000)
-            runCatching { write(items) }
+            runCatching { write(items) }.onFailure { CrashLog.record("auto-backup", it) }
         }
     }
 

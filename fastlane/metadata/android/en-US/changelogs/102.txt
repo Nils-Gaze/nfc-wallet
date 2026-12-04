@@ -1,0 +1,4 @@
+• Public mode: one tap scrambles everything on screen; press and hold to read it
+• New look for logins, notes, IDs, passes, loyalty cards and crypto: a green terminal screen (Neon) or a paper document (Clean)
+• Autofill, the widget, reminders and backups can no longer crash the app on unexpected screens
+• Crash reports are kept on the phone (Settings › About) so you can copy them into a bug report

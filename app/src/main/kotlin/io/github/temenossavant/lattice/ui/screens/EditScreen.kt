@@ -278,6 +278,8 @@ fun EditScreen(
         }
     }
     val idKind = IdKind.of(values["docType"].orEmpty())
+    // Fields just filled from a scan, marked for checking until the user touches them.
+    val scannedKeys = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     var color by remember { mutableLongStateOf(draft?.color ?: existing?.color ?: defaultColor(category)) }
     var format by remember {
         mutableStateOf(
@@ -324,7 +326,7 @@ fun EditScreen(
     }
 
     fun applyScanned(id: io.github.temenossavant.lattice.core.id.ScannedId, message: String) {
-        fun put(k: String, v: String) { if (v.isNotBlank()) values[k] = v }
+        fun put(k: String, v: String) { if (v.isNotBlank()) { values[k] = v; if (k !in scannedKeys) scannedKeys += k } }
         // Keep the type the user picked; only fill it in if they hadn't chosen one.
         if (IdKind.of(values["docType"].orEmpty()) == IdKind.OTHER && values["docType"].isNullOrBlank()) put("docType", id.documentType)
         put("vin", id.vin)
@@ -345,14 +347,14 @@ fun EditScreen(
 
     // Reading an ID from a photo (offline OCR).
     var ocrBusy by remember { mutableStateOf(false) }
+    var showIdCamera by remember { mutableStateOf(false) }
     val ocrFile = remember { java.io.File(context.cacheDir, "ocr/id.jpg") }
-    fun runOcr(uri: android.net.Uri) {
+    fun runOcrOn(source: suspend () -> android.graphics.Bitmap?) {
         ocrBusy = true
         scope.launch {
             try {
-                val bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    io.github.temenossavant.lattice.ocr.IdOcr.load(context, uri)?.let(io.github.temenossavant.lattice.ocr.IdOcr::prepare)
-                } ?: error("Couldn't open the photo")
+                val bmp = source()?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { io.github.temenossavant.lattice.ocr.IdOcr.prepare(it) } }
+                    ?: error("Couldn't open the photo")
                 val texts = io.github.temenossavant.lattice.ocr.IdOcr.readAll(context, bmp, passport = idKind == IdKind.PASSPORT || idKind == IdKind.OTHER)
                 val id = io.github.temenossavant.lattice.core.id.IdText.parseBest(texts, idKind.takeIf { it != IdKind.OTHER })
                 if (id == null) {
@@ -368,6 +370,9 @@ fun EditScreen(
                 ocrFile.delete()
             }
         }
+    }
+    fun runOcr(uri: android.net.Uri) = runOcrOn {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { io.github.temenossavant.lattice.ocr.IdOcr.load(context, uri) }
     }
     val takeIdPhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         if (ok) runOcr(android.net.Uri.fromFile(ocrFile)) else ocrFile.delete()
@@ -391,12 +396,7 @@ fun EditScreen(
             cameraPermission.launch(android.Manifest.permission.CAMERA)
         }
     }
-    fun launchIdPhoto() = withCamera {
-        ocrFile.parentFile?.mkdirs()
-        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", ocrFile)
-        app.suppressNextLock = true
-        takeIdPhoto.launch(uri)
-    }
+    fun launchIdPhoto() = withCamera { showIdCamera = true }
 
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         val text = result.contents ?: return@rememberLauncherForActivityResult
@@ -456,6 +456,14 @@ fun EditScreen(
 
     val preview = build(category, id, values, color, format, existing?.favorite ?: false, photo, existing)
     val numberDigits = values["number"].orEmpty().filter(Char::isDigit)
+
+    if (showIdCamera) {
+        io.github.temenossavant.lattice.ocr.IdCameraDialog(
+            passport = idKind == IdKind.PASSPORT,
+            onCaptured = { bmp -> showIdCamera = false; runOcrOn { bmp } },
+            onDismiss = { showIdCamera = false },
+        )
+    }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -522,7 +530,7 @@ fun EditScreen(
                     OutlinedButton(enabled = !ocrBusy, onClick = { launchIdPhoto() }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Outlined.PhotoCamera, null)
                         Spacer(Modifier.size(8.dp))
-                        Text("Read a photo")
+                        Text("Scan with camera")
                     }
                     OutlinedButton(enabled = !ocrBusy, onClick = {
                         app.suppressNextLock = true
@@ -568,7 +576,7 @@ fun EditScreen(
                 }
                 OutlinedTextField(
                     value = values[fld.key].orEmpty(),
-                    onValueChange = { values[fld.key] = if (fld.key == "cvv") it.filter(Char::isDigit).take(4) else it },
+                    onValueChange = { values[fld.key] = if (fld.key == "cvv") it.filter(Char::isDigit).take(4) else it; scannedKeys.remove(fld.key) },
                     visualTransformation = if ((fld.key == "password" || fld.key == "cvv") && !showPassword) PasswordVisualTransformation() else VisualTransformation.None,
                     trailingIcon = when (fld.key) {
                         "cvv" -> ({
@@ -592,7 +600,11 @@ fun EditScreen(
                     singleLine = !fld.multiline,
                     minLines = if (fld.multiline) 3 else 1,
                     isError = err != null,
-                    supportingText = err?.let { e -> { Text(e) } },
+                    supportingText = when {
+                        err != null -> { { Text(err) } }
+                        fld.key in scannedKeys -> { { Text("Filled from scan. Check it.", color = MaterialTheme.colorScheme.primary) } }
+                        else -> null
+                    },
                     keyboardOptions = KeyboardOptions(capitalization = fld.caps, keyboardType = fld.keyboard, autoCorrectEnabled = false),
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 )

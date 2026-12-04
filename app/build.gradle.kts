@@ -94,6 +94,10 @@ dependencies {
     implementation(project(":core"))
     implementation(libs.tesseract4android)
     implementation(libs.androidx.exifinterface)
+    implementation(libs.camera.core)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

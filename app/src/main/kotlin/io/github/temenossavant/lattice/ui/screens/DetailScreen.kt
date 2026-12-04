@@ -185,17 +185,21 @@ fun DetailScreen(
             Box(
                 Modifier.fillMaxWidth()
                     .graphicsLayer { rotationY = rotation; cameraDistance = 14f * density }
-                    .clickable { flipped = !flipped },
+                    // A note's text is already shown below, so it has no back to flip to.
+                    .let { if (item is WalletItem.Note) it else it.clickable { flipped = !flipped } },
             ) {
                 if (rotation <= 90f) {
                     CardFace(item, revealed = revealed)
                 } else {
-                    Peek { CardBack(item, Modifier.graphicsLayer { rotationY = 180f }) }
+                    Peek {
+                        if (item is WalletItem.PaymentCard) CardBack(item, Modifier.graphicsLayer { rotationY = 180f })
+                        else Box(Modifier.graphicsLayer { rotationY = 180f }) { io.github.temenossavant.lattice.ui.components.ItemBack(item) }
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                this.item { AssistChip(onClick = { flipped = !flipped }, label = { Text("Flip") }, leadingIcon = { Icon(Icons.Outlined.Flip, null, Modifier.size(18.dp)) }) }
+                if (item !is WalletItem.Note) this.item { AssistChip(onClick = { flipped = !flipped }, label = { Text("Flip") }, leadingIcon = { Icon(Icons.Outlined.Flip, null, Modifier.size(18.dp)) }) }
                 if (item is WalletItem.PaymentCard || item is WalletItem.Login) this.item {
                     AssistChip(
                         onClick = { revealed = !revealed },

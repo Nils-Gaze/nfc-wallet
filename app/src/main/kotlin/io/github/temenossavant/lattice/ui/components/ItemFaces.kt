@@ -68,12 +68,23 @@ private fun faceLines(item: WalletItem, revealed: Boolean): Pair<String, List<Fa
     is WalletItem.PaymentCard -> "card" to emptyList()
 }.let { (cmd, lines) -> cmd to lines.filter { it.value.isNotBlank() }.take(4) }
 
+/** The back of an item: its notes. */
+private fun backLines(item: WalletItem): Pair<String, List<FaceLine>> =
+    "cat notes" to item.notes.lines().filter { it.isNotBlank() }.take(4).map { FaceLine("", it) }
+        .ifEmpty { listOf(FaceLine("", "No notes yet. Tap Edit to add some.")) }
+
+/** Back of a non-card item, in the same style as its front. */
+@Composable
+fun ItemBack(item: WalletItem) {
+    if (LocalWalletStyle.current.neon) TerminalFace(item, revealed = false, back = true) else DocumentFace(item, revealed = false, back = true)
+}
+
 /**
  * Neon theme, everything that isn't a payment card: an old green-phosphor terminal screen with
  * a title bar, labelled lines and a blinking block cursor. Original design.
  */
 @Composable
-internal fun TerminalFace(item: WalletItem, revealed: Boolean) {
+internal fun TerminalFace(item: WalletItem, revealed: Boolean, back: Boolean = false) {
     val style = LocalWalletStyle.current
     val green = Color(0xFF3DFF7E)
     val accent = Color(item.color)
@@ -82,7 +93,7 @@ internal fun TerminalFace(item: WalletItem, revealed: Boolean) {
         0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "blink",
     ).value
     val glow = TextStyle(fontFamily = FontFamily.Monospace, color = green, shadow = Shadow(green.copy(alpha = .75f), blurRadius = 10f))
-    val (cmd, lines) = faceLines(item, revealed)
+    val (cmd, lines) = if (back) backLines(item) else faceLines(item, revealed)
     Box(
         Modifier
             .shadow(18.dp, shape, ambientColor = green, spotColor = green)
@@ -141,15 +152,15 @@ internal fun TerminalFace(item: WalletItem, revealed: Boolean) {
  * coloured margin stripe and labelled fields, so it reads as a document rather than a card.
  */
 @Composable
-internal fun DocumentFace(item: WalletItem, revealed: Boolean) {
+internal fun DocumentFace(item: WalletItem, revealed: Boolean, back: Boolean = false) {
     val style = LocalWalletStyle.current
     val accent = Color(item.color)
     val paper = Color(0xFFFCFBF8)
     val ink = Color(0xFF1B1F27)
     val faint = Color(0xFF7A808C)
     val shape = style.cardShape
-    val (_, lines) = faceLines(item, revealed)
-    val isNote = item is WalletItem.Note
+    val (_, lines) = if (back) backLines(item) else faceLines(item, revealed)
+    val isNote = item is WalletItem.Note || back
     Box(
         Modifier
             .shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = .2f), spotColor = Color.Black.copy(alpha = .3f))

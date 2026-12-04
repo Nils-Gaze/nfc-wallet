@@ -37,12 +37,22 @@ fun Peek(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     var pressed by remember { mutableStateOf(false) }
     val m = if (!public) modifier else modifier.pointerInput(Unit) {
         awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             pressed = true
+            val slop = viewConfiguration.touchSlop
             try {
                 while (true) {
                     val e = awaitPointerEvent(PointerEventPass.Initial)
                     if (e.changes.none { it.pressed }) break
+                    // The finger is moving: that's a scroll or swipe, not a peek. Hide again so
+                    // scrolling through a list doesn't flash everything it passes over.
+                    val c = e.changes.firstOrNull { it.id == down.id } ?: e.changes.first()
+                    if ((c.position - down.position).getDistance() > slop) {
+                        pressed = false
+                        // Wait for the finger to lift before this area can reveal again.
+                        while (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }) Unit
+                        break
+                    }
                 }
             } finally {
                 pressed = false

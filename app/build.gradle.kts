@@ -126,7 +126,10 @@ val fetchTessdata by tasks.registering {
         url.openStream().use { input -> f.outputStream().use { input.copyTo(it) } }
         if (f.length() < 1_000_000) throw GradleException("Downloading eng.traineddata failed (${f.length()} bytes)")
         val sha = MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
-        logger.lifecycle("eng.traineddata: ${f.length()} bytes, sha256 $sha")
+        if (sha != "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2") {
+            f.delete()
+            throw GradleException("eng.traineddata checksum mismatch: $sha")
+        }
     }
 }
 tasks.named("preBuild") { dependsOn(fetchTessdata) }

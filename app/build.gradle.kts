@@ -122,7 +122,7 @@ dependencies {
 // Tesseract's English model ("best" variant, Apache-2.0) from the official tessdata_best repo,
 // pinned to the 4.1.0 tag. It reads small print on IDs more accurately than the "fast" model, at the
 // cost of ~11 MB and slower reads. Downloaded into build/ rather than committed (~15 MB).
-val tessdataSha256 = "TOFU"
+val tessdataSha256 = "8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba"
 val fetchTessdata by tasks.registering {
     val out = layout.buildDirectory.file("generated/tessdata-best/tessdata/eng.traineddata")
     outputs.file(out)

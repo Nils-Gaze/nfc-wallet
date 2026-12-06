@@ -73,7 +73,7 @@ fun Peek(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
  */
 @OptIn(ExperimentalFoundationApi::class)
 fun Modifier.tapNotHold(onDoubleTap: (() -> Unit)? = null, onTap: () -> Unit): Modifier =
-    combinedClickable(onClick = onTap, onDoubleClick = onDoubleTap, onLongClick = {}, hapticFeedbackEnabled = false)
+    combinedClickable(onClick = onTap, onDoubleClick = onDoubleTap, onLongClick = {})
 
 private const val LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz#%&@$?!ΣΞΛΨΩ"
 

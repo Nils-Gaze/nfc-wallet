@@ -84,6 +84,7 @@ import io.github.temenossavant.lattice.ui.components.Panel
 import io.github.temenossavant.lattice.ui.components.PanelRow
 import io.github.temenossavant.lattice.ui.components.SectionLabel
 import io.github.temenossavant.lattice.ui.components.Peek
+import io.github.temenossavant.lattice.ui.components.tapNotHold
 import io.github.temenossavant.lattice.ui.components.shown
 import io.github.temenossavant.lattice.ui.components.WalletTopBar
 import io.github.temenossavant.lattice.ui.components.barcode
@@ -193,7 +194,7 @@ fun DetailScreen(
                 Modifier.fillMaxWidth()
                     .graphicsLayer { rotationY = rotation; cameraDistance = 14f * density }
                     // A note's text is already shown below, so it has no back to flip to.
-                    .let { if (item is WalletItem.Note) it else it.clickable { flipped = !flipped } },
+                    .let { if (item is WalletItem.Note) it else it.tapNotHold { flipped = !flipped } },
             ) {
                 if (rotation <= 90f) {
                     CardFace(item, revealed = revealed)
@@ -356,7 +357,7 @@ private fun LoginPanel(item: WalletItem.Login, revealed: Boolean) {
         SectionLabel("2FA code")
         Panel { Peek {
             Row(
-                Modifier.fillMaxWidth().clickable { copySensitive(context, "2FA code", codeNow) }.padding(horizontal = 16.dp, vertical = 14.dp),
+                Modifier.fillMaxWidth().tapNotHold { copySensitive(context, "2FA code", codeNow) }.padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(

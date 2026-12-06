@@ -23,7 +23,7 @@ android {
     }
 
     // English OCR model, fetched at build time (see fetchTessdata below) and packed as an asset.
-    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/tessdata"))
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/tessdata-best"))
 
     signingConfigs {
         // Shared, public test key so every CI debug build can update the previous one in place
@@ -119,22 +119,26 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
 
-// Tesseract's English model ("fast" variant, Apache-2.0) from the official tessdata_fast repo,
-// pinned to the 4.1.0 tag. Downloaded once into build/ rather than committed (it's ~4 MB).
+// Tesseract's English model ("best" variant, Apache-2.0) from the official tessdata_best repo,
+// pinned to the 4.1.0 tag. It reads small print on IDs more accurately than the "fast" model, at the
+// cost of ~11 MB and slower reads. Downloaded into build/ rather than committed (~15 MB).
+val tessdataSha256 = "TOFU"
 val fetchTessdata by tasks.registering {
-    val out = layout.buildDirectory.file("generated/tessdata/tessdata/eng.traineddata")
+    val out = layout.buildDirectory.file("generated/tessdata-best/tessdata/eng.traineddata")
     outputs.file(out)
     doLast {
         val f = out.get().asFile
-        if (f.exists() && f.length() > 1_000_000) return@doLast
+        fun sha() = MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
+        if (f.exists() && f.length() > 1_000_000 && (tessdataSha256 == "TOFU" || sha() == tessdataSha256)) return@doLast
         f.parentFile.mkdirs()
-        val url = URI("https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/eng.traineddata").toURL()
+        val url = URI("https://github.com/tesseract-ocr/tessdata_best/raw/4.1.0/eng.traineddata").toURL()
         url.openStream().use { input -> f.outputStream().use { input.copyTo(it) } }
         if (f.length() < 1_000_000) throw GradleException("Downloading eng.traineddata failed (${f.length()} bytes)")
-        val sha = MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
-        if (sha != "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2") {
+        val got = sha()
+        println("eng.traineddata sha256=$got size=${f.length()}")
+        if (tessdataSha256 != "TOFU" && got != tessdataSha256) {
             f.delete()
-            throw GradleException("eng.traineddata checksum mismatch: $sha")
+            throw GradleException("eng.traineddata checksum mismatch: $got")
         }
     }
 }

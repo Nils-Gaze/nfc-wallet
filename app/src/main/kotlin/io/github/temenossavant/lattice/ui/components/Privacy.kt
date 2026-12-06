@@ -1,5 +1,7 @@
 package io.github.temenossavant.lattice.ui.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -63,6 +65,15 @@ fun Peek(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
         CompositionLocalProvider(LocalPeeking provides (pressed || outer || !public)) { content() }
     }
 }
+
+/**
+ * Like `clickable`, but pressing and holding never counts as a tap. In Public mode, holding is how
+ * you reveal what's hidden, so letting go after a hold must not also open, flip or copy anything.
+ * [onDoubleTap], when given, gets its own action (a single tap then waits a moment to be sure).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+fun Modifier.tapNotHold(onDoubleTap: (() -> Unit)? = null, onTap: () -> Unit): Modifier =
+    combinedClickable(onClick = onTap, onDoubleClick = onDoubleTap, onLongClick = {}, hapticFeedbackEnabled = false)
 
 private const val LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz#%&@$?!ΣΞΛΨΩ"
 

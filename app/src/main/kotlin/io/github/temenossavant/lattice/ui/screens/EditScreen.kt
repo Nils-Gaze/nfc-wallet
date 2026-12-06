@@ -278,8 +278,10 @@ fun EditScreen(
         }
     }
     val idKind = IdKind.of(values["docType"].orEmpty())
-    // Fields just filled from a scan, marked for checking until the user touches them.
-    val scannedKeys = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    // Fields filled from a scan ("barcode" or "photo"), marked for checking until the user edits them.
+    val scannedFrom = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+    // How many scans have filled this form, so the camera button can offer the other side.
+    var scansDone by remember { mutableStateOf(0) }
     var color by remember { mutableLongStateOf(draft?.color ?: existing?.color ?: defaultColor(category)) }
     var format by remember {
         mutableStateOf(
@@ -325,8 +327,23 @@ fun EditScreen(
         pendingNfc.value = null
     }
 
-    fun applyScanned(id: io.github.temenossavant.lattice.core.id.ScannedId, message: String) {
-        fun put(k: String, v: String) { if (v.isNotBlank()) { values[k] = v; if (k !in scannedKeys) scannedKeys += k } }
+    /**
+     * Merges a scan into the form, so you can scan the front and then the back. A field is filled
+     * when it's empty; a value from an earlier photo is replaced only by a barcode (which is exact);
+     * anything you typed or corrected yourself is never touched.
+     */
+    fun applyScanned(id: io.github.temenossavant.lattice.core.id.ScannedId, message: String, source: String) {
+        var filled = 0
+        fun put(k: String, v: String) {
+            if (v.isBlank()) return
+            val cur = values[k].orEmpty()
+            val prev = scannedFrom[k]
+            val replace = cur.isBlank() || (prev == "photo" && source == "barcode")
+            if (!replace || cur == v) return
+            values[k] = v
+            scannedFrom[k] = source
+            filled++
+        }
         // Keep the type the user picked; only fill it in if they hadn't chosen one.
         if (IdKind.of(values["docType"].orEmpty()) == IdKind.OTHER && values["docType"].isNullOrBlank()) put("docType", id.documentType)
         put("vin", id.vin)
@@ -342,7 +359,13 @@ fun EditScreen(
         val notes = values["notes"].orEmpty()
         val extra = id.extras.filter { it !in notes }
         if (extra.isNotEmpty()) values["notes"] = (listOf(notes).filter { it.isNotBlank() } + extra).joinToString("\n")
-        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        scansDone++
+        val text = when {
+            filled == 0 && scansDone > 1 -> "Nothing new on that side. Fields you'd already filled were kept."
+            scansDone > 1 -> "Added $filled more field(s). $message"
+            else -> message
+        }
+        Toast.makeText(context, text, Toast.LENGTH_LONG).show()
     }
 
     // Reading an ID from a photo (offline OCR).
@@ -360,7 +383,7 @@ fun EditScreen(
                 if (id == null) {
                     Toast.makeText(context, "Couldn't find ID details in that photo. Try again flat, close up and in good light.", Toast.LENGTH_LONG).show()
                 } else {
-                    applyScanned(id, "Filled from the photo. Text reading isn't perfect, so check every field before saving.")
+                    applyScanned(id, "Filled from the photo. Text reading isn't perfect, so check every field before saving.", "photo")
                 }
             } catch (e: Exception) {
                 io.github.temenossavant.lattice.data.CrashLog.record("reading ID photo", e)
@@ -405,7 +428,14 @@ fun EditScreen(
             if (id == null) {
                 Toast.makeText(context, "That isn't a driver's licence or ID barcode. Try the big barcode on the back.", Toast.LENGTH_LONG).show()
             } else {
-                applyScanned(id, "Filled from the barcode. Check the details, then save.")
+                applyScanned(id, "Filled from the barcode. Check the details, then save.", "barcode")
+            }
+        } else if (scanTarget == "vehicle") {
+            val id = io.github.temenossavant.lattice.core.id.VehicleBarcode.parse(text, insurance = idKind == IdKind.INSURANCE)
+            if (id == null) {
+                Toast.makeText(context, "Couldn't find card details in that code. Try taking a photo of the card instead.", Toast.LENGTH_LONG).show()
+            } else {
+                applyScanned(id, "Filled from the code on the card. Check the details, then save.", "barcode")
             }
         } else if (scanTarget == "totp") {
             if (Totp.parse(text) != null) {
@@ -448,7 +478,13 @@ fun EditScreen(
         scanner.launch(
             ScanOptions()
                 .setDesiredBarcodeFormats(if (target == "id") listOf(ScanOptions.PDF_417) else ScanOptions.ALL_CODE_TYPES)
-                .setPrompt(if (target == "id") "Line up the big barcode on the back of the licence" else "Line up the barcode inside the frame")
+                .setPrompt(
+                    when (target) {
+                        "id" -> "Line up the big barcode on the back of the licence"
+                        "vehicle" -> "Line up the QR code or barcode on the card"
+                        else -> "Line up the barcode inside the frame"
+                    },
+                )
                 .setBeepEnabled(false)
                 .setOrientationLocked(false),
         )
@@ -525,12 +561,17 @@ fun EditScreen(
                     Spacer(Modifier.size(8.dp))
                     Text("Fill in by scanning the licence barcode")
                 }
+                if (idKind == IdKind.INSURANCE || idKind == IdKind.REGISTRATION) OutlinedButton(onClick = { launchScan("vehicle") }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Outlined.QrCodeScanner, null)
+                    Spacer(Modifier.size(8.dp))
+                    Text("Fill in from the card's QR code or barcode")
+                }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(enabled = !ocrBusy, onClick = { launchIdPhoto() }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Outlined.PhotoCamera, null)
                         Spacer(Modifier.size(8.dp))
-                        Text("Scan with camera")
+                        Text(if (scansDone > 0) "Scan other side" else "Scan with camera")
                     }
                     OutlinedButton(enabled = !ocrBusy, onClick = {
                         app.suppressNextLock = true
@@ -549,7 +590,7 @@ fun EditScreen(
                     }
                 }
                 Text(
-                    "Driver's licences and state IDs (US/Canada): scan the barcode on the back for exact details. For a Social Security card, passport, vehicle registration, insurance card or other ID, take a photo and the text is read for you. Best results: card flat on a dark surface, filling the photo, no glare. Everything happens on your phone; nothing is sent anywhere.",
+                    "Driver's licences and state IDs (US/Canada): scan the barcode on the back for exact details. Many insurance cards and registrations have a QR code or barcode too. Otherwise, take a photo and the text is read for you. You can scan both sides: the second scan only fills fields that are still empty, and never changes what you've typed. Best results: card flat on a dark surface, filling the photo, no glare. Everything happens on your phone; nothing is sent anywhere.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )
@@ -576,7 +617,7 @@ fun EditScreen(
                 }
                 OutlinedTextField(
                     value = values[fld.key].orEmpty(),
-                    onValueChange = { values[fld.key] = if (fld.key == "cvv") it.filter(Char::isDigit).take(4) else it; scannedKeys.remove(fld.key) },
+                    onValueChange = { values[fld.key] = if (fld.key == "cvv") it.filter(Char::isDigit).take(4) else it; scannedFrom.remove(fld.key) },
                     visualTransformation = if ((fld.key == "password" || fld.key == "cvv") && !showPassword) PasswordVisualTransformation() else VisualTransformation.None,
                     trailingIcon = when (fld.key) {
                         "cvv" -> ({
@@ -602,7 +643,7 @@ fun EditScreen(
                     isError = err != null,
                     supportingText = when {
                         err != null -> { { Text(err) } }
-                        fld.key in scannedKeys -> { { Text("Filled from scan. Check it.", color = MaterialTheme.colorScheme.primary) } }
+                        fld.key in scannedFrom -> { { Text("Filled from scan. Check it.", color = MaterialTheme.colorScheme.primary) } }
                         else -> null
                     },
                     keyboardOptions = KeyboardOptions(capitalization = fld.caps, keyboardType = fld.keyboard, autoCorrectEnabled = false),

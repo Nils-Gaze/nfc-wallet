@@ -60,6 +60,7 @@ import io.github.temenossavant.lattice.ui.components.icon
 import io.github.temenossavant.lattice.ui.components.singular
 import io.github.temenossavant.lattice.ui.components.subtitle
 import io.github.temenossavant.lattice.ui.components.Peek
+import io.github.temenossavant.lattice.ui.components.tapNotHold
 import io.github.temenossavant.lattice.ui.components.shown
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -139,7 +140,8 @@ fun HomeScreen(
                         pageSpacing = 14.dp,
                     ) { page ->
                         val it = quick[page]
-                        CardFace(it, Modifier.padding(vertical = 14.dp).clickable { onOpenItem(it.id) })
+                        // Double tap opens; a single tap or a hold (to peek in Public mode) does nothing.
+                        CardFace(it, Modifier.padding(vertical = 14.dp).tapNotHold(onDoubleTap = { onOpenItem(it.id) }) {})
                     }
                     if (quick.size > 1) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
@@ -240,7 +242,7 @@ private fun CategoryTile(cat: Category, count: Int, modifier: Modifier, onClick:
 fun ItemRow(item: WalletItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val style = LocalWalletStyle.current
     Peek(modifier) { Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().tapNotHold(onTap = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(

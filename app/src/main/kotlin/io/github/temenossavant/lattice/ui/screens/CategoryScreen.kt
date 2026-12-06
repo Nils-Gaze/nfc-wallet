@@ -2,7 +2,6 @@ package io.github.temenossavant.lattice.ui.screens
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.FilledTonalButton
@@ -10,6 +9,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import io.github.temenossavant.lattice.ui.components.ItemBack
 import io.github.temenossavant.lattice.ui.components.Peek
+import io.github.temenossavant.lattice.ui.components.tapNotHold
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.ViewAgenda
@@ -119,7 +119,8 @@ fun CategoryScreen(
 
 /**
  * A card in the list. Tap flips it over to show its back (notes, or a note's text) with an Open
- * button; tap again flips it back. Long-press opens it straight away.
+ * button; tap again flips it back. Double tap opens it. Holding does nothing here, because in
+ * Public mode that's how you reveal the card.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -130,7 +131,7 @@ private fun FlipCard(item: WalletItem, flipped: Boolean, onTap: () -> Unit, onOp
     Box(
         modifier
             .graphicsLayer { rotationY = rotation; cameraDistance = 14f * density }
-            .combinedClickable(onClick = onTap, onLongClick = onOpen, onLongClickLabel = "Open"),
+            .tapNotHold(onDoubleTap = onOpen, onTap = onTap),
     ) {
         if (rotation <= 90f) {
             CardFace(item)

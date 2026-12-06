@@ -228,7 +228,7 @@ fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
                 val publicMode by app.settings.publicMode.collectAsStateWithLifecycle()
                 PanelRow(
                     "Public mode",
-                    "Turns everything in your wallet into random characters. Press and hold a card or line to read it; it scrambles again the moment you let go. Also on the eye button on the home screen.",
+                    "Turns everything in your wallet into random characters. Press and hold a card or line to read it; it scrambles again the moment you let go, and holding never opens anything. Double tap a card to open it. Also on the eye button on the home screen.",
                     Icons.Outlined.VisibilityOff,
                     onClick = { app.settings.setPublicMode(!publicMode) },
                     trailing = { Switch(checked = publicMode, onCheckedChange = { app.settings.setPublicMode(it) }) },

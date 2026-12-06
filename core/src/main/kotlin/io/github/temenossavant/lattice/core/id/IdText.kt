@@ -61,7 +61,7 @@ object IdText {
     /** 17 characters, letters except I/O/Q, with at least a few digits. */
     private val VIN = Regex("""(?<![A-Z0-9])([A-HJ-NPR-Z0-9]{17})(?![A-Z0-9])""")
 
-    private fun vehicleDoc(lines: List<String>, insurance: Boolean): ScannedId? {
+    internal fun vehicleDoc(lines: List<String>, insurance: Boolean): ScannedId? {
         val upperLines = lines.map { it.uppercase() }
         fun valueAfter(vararg labels: String, pattern: Regex = Regex("[A-Z0-9][A-Z0-9\\- ]{2,24}[A-Z0-9]")): String? {
             for ((i, u) in upperLines.withIndex()) {

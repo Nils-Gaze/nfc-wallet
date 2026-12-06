@@ -16,14 +16,22 @@ import java.io.File
  * ships inside the APK and is copied to private storage on first use.
  */
 object IdOcr {
+    /** Which model the APK bundles; see fetchTessdata in app/build.gradle.kts. */
+    private const val MODEL_ID = "tessdata_best-4.1.0"
+
     private fun dataDir(context: Context): File {
         val dir = File(context.noBackupFilesDir, "tess")
         val model = File(dir, "tessdata/eng.traineddata")
-        if (!model.exists() || model.length() == 0L) {
+        // Re-copy when the bundled model changes (an update swapped in a bigger, more accurate one).
+        val marker = File(dir, "model.id")
+        val current = runCatching { marker.readText() }.getOrNull() == MODEL_ID
+        if (!model.exists() || model.length() == 0L || !current) {
             model.parentFile?.mkdirs()
             val tmp = File(model.parentFile, "eng.part")
             context.assets.open("tessdata/eng.traineddata").use { i -> tmp.outputStream().use { i.copyTo(it) } }
+            model.delete()
             tmp.renameTo(model)
+            marker.writeText(MODEL_ID)
         }
         return dir
     }

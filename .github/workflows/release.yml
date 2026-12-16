@@ -36,6 +36,14 @@ jobs:
           LATTICE_KEYSTORE_PASSWORD: ${{ secrets.LATTICE_KEYSTORE_PASSWORD }}
           LATTICE_KEY_ALIAS: lattice
         run: ./gradlew --no-daemon :app:assembleRelease
+      - name: Build Lattice for Linux (tar.gz + AppImage)
+        run: |
+          ./gradlew --no-daemon -p desktop createReleaseDistributable
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL="$RUNNER_TEMP/appimagetool" \
+            sh desktop/packaging/linux/build-packages.sh "$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" desktop-dist
+          (cd desktop-dist && sha256sum * > desktop-SHA256SUMS)
       - name: Publish GitHub release
         if: github.event_name == 'push'
         env:
@@ -51,7 +59,7 @@ jobs:
           CERT=$("$APKSIGNER" verify --print-certs "lattice-wallet-${V}.apk" | grep -m1 'SHA-256 digest' | awk '{print $NF}' || true)
           echo "Signing certificate SHA-256: $CERT"
           { cat "$CHANGES"; echo; echo "Signing certificate SHA-256: \`$CERT\`"; } > "$RUNNER_TEMP/notes.md"
-          gh release create "$V" "lattice-wallet-${V}.apk" "lattice-wallet-${V}.apk.sha256" \
+          gh release create "$V" "lattice-wallet-${V}.apk" "lattice-wallet-${V}.apk.sha256" desktop-dist/* \
             --title "Lattice Wallet ${V#v}" --notes-file "$RUNNER_TEMP/notes.md" --target "$GITHUB_SHA" --latest
       - name: Clean up key
         if: always()

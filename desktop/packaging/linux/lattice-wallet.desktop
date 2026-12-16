@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Lattice Wallet
+GenericName=Encrypted wallet
+Comment=Cards, IDs, passes and passwords, post-quantum encrypted
+Exec=lattice-wallet
+Icon=lattice-wallet
+Terminal=false
+Categories=Office;Finance;Utility;
+Keywords=wallet;cards;password;2fa;encrypted;
+StartupWMClass=lattice-wallet

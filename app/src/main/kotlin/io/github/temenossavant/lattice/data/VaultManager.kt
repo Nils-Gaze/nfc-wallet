@@ -3,6 +3,11 @@ package io.github.temenossavant.lattice.data
 import io.github.temenossavant.lattice.core.crypto.HybridKem
 import io.github.temenossavant.lattice.core.model.VaultContents
 import io.github.temenossavant.lattice.core.model.WalletItem
+import io.github.temenossavant.lattice.core.model.touched
+import io.github.temenossavant.lattice.core.sync.SyncFolder
+import io.github.temenossavant.lattice.core.sync.SyncOutcome
+import io.github.temenossavant.lattice.core.sync.SyncSecrets
+import io.github.temenossavant.lattice.core.sync.VaultSync
 import io.github.temenossavant.lattice.core.share.SecureShare
 import io.github.temenossavant.lattice.core.vault.VaultRepository
 import io.github.temenossavant.lattice.security.KeystoreSealer
@@ -37,6 +42,15 @@ class VaultManager(
     /** Called (on a background thread) after every change and unlock of the REAL vault. */
     var onRealVaultChanged: ((List<WalletItem>) -> Unit)? = null
 
+    /** Called after a local change or unlock of the REAL vault (not after a sync merge), to schedule a sync. */
+    var onRealVaultEdited: (() -> Unit)? = null
+
+    /**
+     * The real vault's sync data (deletion markers and this phone's sync keys). Only held while
+     * the real vault is unlocked; the decoy vault never syncs.
+     */
+    @Volatile private var realMeta: VaultContents = VaultContents()
+
     private val decoy get() = (_state.value as? VaultState.Unlocked)?.decoy == true
     private val repo get() = if (decoy) decoyRepo else real
 
@@ -63,16 +77,22 @@ class VaultManager(
                 if (!decoyRepo.exists()) decoyRepo.create()
                 _state.value = VaultState.Unlocked(decoyRepo.unlock().items, decoy = true)
             } else {
-                val items = real.unlock().items
-                _state.value = VaultState.Unlocked(items)
-                onRealVaultChanged?.invoke(items)
+                val contents = real.unlock()
+                realMeta = contents.copy(items = emptyList())
+                _state.value = VaultState.Unlocked(contents.items)
+                onRealVaultChanged?.invoke(contents.items)
+                onRealVaultEdited?.invoke()
             }
         }
     }
 
     fun lock() {
         if (_state.value is VaultState.Unlocked) _state.value = VaultState.Locked
+        // Forget the sync keys too, but only once any save in progress has finished with them.
+        cleanup.launch { writeLock.withLock { if (_state.value !is VaultState.Unlocked) realMeta = VaultContents() } }
     }
+
+    private val cleanup = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
     /** Autofill / quick actions: items of the real vault without changing the lock state. */
     suspend fun readItemsOnce(): List<WalletItem> {
@@ -85,7 +105,7 @@ class VaultManager(
             val unlocked = _state.value as? VaultState.Unlocked
             if (unlocked != null && !unlocked.decoy) {
                 if (unlocked.items.any { real.isDuplicate(it, item) || sameLogin(it, item) }) return@withLock false
-                commit(unlocked.items + item)
+                commit(unlocked.items + item.touched())
             } else {
                 real.addToInbox(item)
             }
@@ -100,27 +120,70 @@ class VaultManager(
     private fun current(): List<WalletItem> =
         (_state.value as? VaultState.Unlocked)?.items ?: throw IllegalStateException("Vault is locked")
 
-    private suspend fun commit(items: List<WalletItem>) = withContext(Dispatchers.IO) {
+    /**
+     * Saves [items]. For the real vault, [deletedIds] are remembered (so the deletion reaches the
+     * other synced devices) and ids that are back in [items] lose their deletion marker.
+     */
+    private suspend fun commit(items: List<WalletItem>, deletedIds: Set<String> = emptySet(), fromSync: Boolean = false) = withContext(Dispatchers.IO) {
         val d = decoy
-        repo.save(VaultContents(items = items))
+        if (d) {
+            repo.save(VaultContents(items = items))
+        } else {
+            val now = System.currentTimeMillis()
+            val live = items.mapTo(HashSet()) { it.id }
+            val deleted = (realMeta.deleted + deletedIds.associateWith { now }).filterKeys { it !in live }
+            realMeta = realMeta.copy(deleted = deleted)
+            real.save(realMeta.copy(items = items))
+        }
         _state.value = VaultState.Unlocked(items, d)
-        if (!d) onRealVaultChanged?.invoke(items)
+        if (!d) {
+            onRealVaultChanged?.invoke(items)
+            if (!fromSync) onRealVaultEdited?.invoke()
+        }
     }
 
     suspend fun upsert(item: WalletItem) = writeLock.withLock {
         val items = current()
+        val stamped = item.touched()
         val idx = items.indexOfFirst { it.id == item.id }
-        commit(if (idx >= 0) items.toMutableList().also { it[idx] = item } else items + item)
+        commit(if (idx >= 0) items.toMutableList().also { it[idx] = stamped } else items + stamped)
     }
 
-    suspend fun delete(id: String) = writeLock.withLock { commit(current().filterNot { it.id == id }) }
+    suspend fun delete(id: String) = writeLock.withLock { commit(current().filterNot { it.id == id }, deletedIds = setOf(id)) }
 
     /** Adds many items, skipping exact duplicates. Returns how many were added. */
     suspend fun addAll(incoming: List<WalletItem>): Int = writeLock.withLock {
         val items = current()
-        val fresh = incoming.filter { n -> items.none { real.isDuplicate(it, n) || sameLogin(it, n) } }
+        val fresh = incoming.filter { n -> items.none { real.isDuplicate(it, n) || sameLogin(it, n) } }.map { it.touched() }
         if (fresh.isNotEmpty()) commit(items + fresh)
         fresh.size
+    }
+
+    // ---- Sync with a computer (see core VaultSync) -------------------------------------------
+
+    /** This phone's sync identity, if sync is set up and the real vault is unlocked. */
+    val syncSecrets: SyncSecrets? get() = if (decoy) null else realMeta.sync
+
+    /** Stores (or with null, forgets) this phone's sync keys inside the encrypted vault. */
+    suspend fun setSyncSecrets(secrets: SyncSecrets?) = writeLock.withLock {
+        check(_state.value is VaultState.Unlocked && !decoy) { "Unlock your wallet first" }
+        realMeta = realMeta.copy(sync = secrets)
+        withContext(Dispatchers.IO) { real.save(realMeta.copy(items = current())) }
+    }
+
+    /** One sync pass with [folder]. Returns null if the real vault isn't unlocked or sync isn't set up. */
+    suspend fun syncWith(folder: SyncFolder): SyncOutcome? = withContext(Dispatchers.IO) {
+        writeLock.withLock {
+            val unlocked = _state.value as? VaultState.Unlocked ?: return@withLock null
+            if (unlocked.decoy) return@withLock null
+            val secrets = realMeta.sync ?: return@withLock null
+            val out = VaultSync.sync(folder, secrets, unlocked.items, realMeta.deleted)
+            if (out.changed) {
+                realMeta = realMeta.copy(deleted = out.deleted)
+                commit(out.items, fromSync = true)
+            }
+            out
+        }
     }
 
     suspend fun exportBackup(passphrase: CharArray): ByteArray = withContext(Dispatchers.Default) {

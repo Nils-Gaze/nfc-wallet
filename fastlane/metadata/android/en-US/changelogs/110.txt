@@ -1,0 +1,5 @@
+• Lattice for computers (Linux first), protected by a master password
+• Sync with your computer through a folder shared by Syncthing or similar. End-to-end post-quantum encrypted; Lattice never goes online
+• Fill in IDs from the licence barcode or a photo (offline OCR), incl. vehicle registration and insurance cards
+• Autofill your name, address and birthday from your ID
+• Press and hold only reveals in Public mode; double tap opens a card

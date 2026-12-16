@@ -50,7 +50,7 @@ class RenderTest {
         WalletItem.CryptoAddress("7", "Savings", address = "bc1qexampleexampleexample"),
     )
 
-    @Test fun screensRender() = runBlocking {
+    @Test fun screensRender(): Unit = runBlocking {
         val dir = Files.createTempDirectory("lattice-test").toFile()
         val paths = AppPaths(dir)
         val vault = DesktopVault(paths, DesktopSettings(paths.settingsFile))

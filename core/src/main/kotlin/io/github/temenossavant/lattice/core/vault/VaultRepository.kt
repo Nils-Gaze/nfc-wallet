@@ -166,6 +166,17 @@ class VaultRepository(
         try { return decode(plain) } finally { plain.wipe() }
     }
 
+    /**
+     * Re-wraps the private keys with [newSealer] (for example after a master-password change).
+     * Needs the current sealer to be usable. The vault file itself is untouched.
+     */
+    fun reseal(newSealer: SecretSealer) {
+        val bundle = loadBundle()
+        val blob = sealer.unseal(b64d(bundle.sealedPrivate))
+        val resealed = try { newSealer.seal(blob) } finally { blob.wipe() }
+        storage.write(keysFile, json.encodeToString(KeyBundle.serializer(), bundle.copy(sealedPrivate = b64e(resealed))).toByteArray())
+    }
+
     /** Irreversibly deletes the vault files. The caller should also delete the Keystore key. */
     fun destroy() {
         storage.list().filter { it.startsWith(inboxPrefix) }.forEach { storage.delete(it) }

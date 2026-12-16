@@ -223,4 +223,14 @@ val WalletItem.photo: String
 data class VaultContents(
     val version: Int = 1,
     val items: List<WalletItem> = emptyList(),
+    /**
+     * Deletion markers for sync: item id -> when it was deleted (epoch millis). Without these a
+     * card deleted on one device would come back from the other one at the next sync.
+     */
+    val deleted: Map<String, Long> = emptyMap(),
+    /** This device's sync keys, if sync is set up. Kept inside the encrypted vault, never exported. */
+    val sync: io.github.temenossavant.lattice.core.sync.SyncSecrets? = null,
 )
+
+/** Same item with a new [WalletItem.updatedAt]. */
+fun WalletItem.touched(now: Long = System.currentTimeMillis()): WalletItem = withMeta(updatedAt = now)

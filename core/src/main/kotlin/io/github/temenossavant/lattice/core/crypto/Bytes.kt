@@ -6,6 +6,9 @@ internal val secureRandom: SecureRandom by lazy { SecureRandom() }
 
 internal fun randomBytes(n: Int): ByteArray = ByteArray(n).also { secureRandom.nextBytes(it) }
 
+/** Cryptographically secure random bytes. */
+fun secureRandomBytes(n: Int): ByteArray = randomBytes(n)
+
 /** Best-effort wipe of sensitive buffers. The JVM can still hold copies; this just shortens their life. */
 fun ByteArray.wipe() = fill(0)
 

@@ -26,6 +26,8 @@ class LatticeApp : Application() {
         private set
     lateinit var reminders: ReminderScheduler
         private set
+    lateinit var phoneSync: io.github.temenossavant.lattice.data.PhoneSync
+        private set
 
     /** Set just before we launch our own helper screens (scanner, file picker) so leaving the app for them doesn't lock it. */
     @Volatile var suppressNextLock = false
@@ -45,6 +47,8 @@ class LatticeApp : Application() {
         vault = VaultManager(VaultRepository(storage, sealer), VaultRepository(storage, sealer, prefix = "decoy-"), sealer)
         autoBackup = AutoBackup(this, settings)
         reminders = ReminderScheduler(this, settings)
+        phoneSync = io.github.temenossavant.lattice.data.PhoneSync(this, settings, vault)
+        vault.onRealVaultEdited = { phoneSync.schedule() }
         vault.onRealVaultChanged = { items ->
             autoBackup.schedule(items)
             reminders.reschedule(items)

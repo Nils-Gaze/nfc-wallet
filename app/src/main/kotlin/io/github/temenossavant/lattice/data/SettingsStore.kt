@@ -91,6 +91,13 @@ class SettingsStore(context: Context) {
     var lastBackupAt: Long
         get() = prefs.getLong("lastBackup", 0)
         set(v) = prefs.edit().putLong("lastBackup", v).apply()
+    /** Folder shared with a computer for sync (see PhoneSync). The sync keys live in the vault, not here. */
+    var syncTreeUri: String?
+        get() = prefs.getString("syncTree", null)
+        set(v) = prefs.edit().apply { if (v == null) remove("syncTree") else putString("syncTree", v) }.apply()
+    var lastSyncAt: Long
+        get() = prefs.getLong("lastSync", 0)
+        set(v) = prefs.edit().putLong("lastSync", v).apply()
     val autoBackupEnabled get() = backupTreeUri != null && backupPublicKey != null && backupSalt != null
 
     fun disableAutoBackup() {

@@ -16,6 +16,24 @@ import org.bouncycastle.pqc.crypto.mlkem.MLKEMPrivateKeyParameters
  */
 object RecoveryKey {
     private val MAGIC = "LTA1".toByteArray()
+    const val HEADER_BYTES = 28
+
+    class Header(val memoryKiB: Int, val iterations: Int, val salt: ByteArray)
+
+    /** Reads (and sanity-checks) the KDF settings from a file's cleartext header. */
+    fun header(blob: ByteArray): Header {
+        if (!isRecoveryBackup(blob)) throw CryptoFormatException("Not a Lattice auto-backup")
+        val mem = blob.getIntBE(4)
+        val it = blob.getIntBE(8)
+        if (mem !in 8..(1 shl 21) || it !in 1..64) throw CryptoFormatException("Unreasonable KDF parameters")
+        return Header(mem, it, blob.copyOfRange(12, 28))
+    }
+
+    /** Opens [blob] with an already-derived key pair (does not wipe it). */
+    fun openWith(kp: HybridKem.KeyPair, blob: ByteArray): ByteArray {
+        if (!isRecoveryBackup(blob)) throw CryptoFormatException("Not a Lattice auto-backup")
+        return Envelope.open(kp.private, kp.public, blob.copyOfRange(HEADER_BYTES, blob.size))
+    }
 
     class Setup(val salt: ByteArray, val memoryKiB: Int, val iterations: Int, val publicKey: HybridKem.PublicKey)
 
@@ -59,13 +77,10 @@ object RecoveryKey {
     fun isRecoveryBackup(blob: ByteArray) = blob.size > 28 && blob.copyOfRange(0, 4).contentEquals(MAGIC)
 
     fun open(passphrase: CharArray, blob: ByteArray): ByteArray {
-        if (!isRecoveryBackup(blob)) throw CryptoFormatException("Not a Lattice auto-backup")
-        val mem = blob.getIntBE(4)
-        val it = blob.getIntBE(8)
-        if (mem !in 8..(1 shl 21) || it !in 1..64) throw CryptoFormatException("Unreasonable KDF parameters")
-        val kp = derive(passphrase, blob.copyOfRange(12, 28), mem, it)
+        val h = header(blob)
+        val kp = derive(passphrase, h.salt, h.memoryKiB, h.iterations)
         try {
-            return Envelope.open(kp.private, kp.public, blob.copyOfRange(28, blob.size))
+            return openWith(kp, blob)
         } finally {
             kp.private.wipe()
         }

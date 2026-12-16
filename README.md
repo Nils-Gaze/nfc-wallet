@@ -31,6 +31,21 @@ A free, open-source Android wallet and password manager for payment cards, login
 - **Direct download**: the APK on the [latest release](https://github.com/Nils-Gaze/nfc-wallet/releases/latest). Each release lists the SHA-256 fingerprint of the signing certificate so you can check it (for example with AppVerifier).
 - **F-Droid**: planned once the app has been maintained for a few months, as F-Droid asks of new apps.
 
+### On your computer
+
+Lattice also runs on Linux (Windows and macOS builds can be made from the same code). It uses the same vault format and encryption as the phone; because computers have no Android Keystore, the vault's private keys are wrapped with a master password (Argon2id, 128 MiB) instead.
+
+Download from the [`desktop-latest`](https://github.com/Nils-Gaze/nfc-wallet/releases/tag/desktop-latest) pre-release (or a release's assets once published). Both downloads bundle their own Java runtime and need no root, so they suit immutable systems such as Bazzite, Silverblue and SteamOS:
+
+- **AppImage**: download `lattice-wallet-*-x86_64.AppImage` and open it with Gear Lever (preinstalled on Bazzite), or `chmod +x` it and run it.
+- **tar.gz**: unpack it and run `./install.sh`. It installs to `~/.local/opt/lattice-wallet` and adds a menu entry. `./install.sh --remove` uninstalls (the vault in `~/.local/share/lattice-wallet` is kept).
+
+### Sync between phone and computer
+
+Lattice has no network permission and runs no server. Instead, pick a folder that a sync app shares between your devices ([Syncthing](https://syncthing.net/) is a good fit: Syncthing-Fork on Android from F-Droid, on Bazzite, SyncThingy from Flathub, which runs Syncthing with a tray icon). Then turn on *Settings › Sync* on each device with the same folder and the same sync passphrase.
+
+Each device writes a single file of its own into the folder (`lattice-sync-<device>.latticesync`) and reads the others', so the sync app never has to resolve a conflict. Items are merged one by one: the most recent edit wins, and deletions are carried across as markers. Every file is sealed with X25519 + ML-KEM-768 to a key derived from the sync passphrase with Argon2id, so the folder, the sync app and anyone who copies it only ever see ciphertext. Each device stores the derived key inside its own encrypted vault, so you type the passphrase once per device. A sync file is also a valid backup: *Restore or import* opens it with the passphrase.
+
 ### What it doesn't do (yet)
 
 **Tap-to-pay at shop terminals.** Real contactless payments need per-transaction cryptograms from card-network tokenization services (Visa VTS, Mastercard MDES). Those require commercial agreements and proprietary SDKs. The code has an extension point for a payment provider (`ContactlessPaymentProvider`), but nothing implements it. See [docs/PAYMENTS.md](docs/PAYMENTS.md).
@@ -44,6 +59,14 @@ Requirements: JDK 17+ and the Android SDK (API 35). Android Studio works, or you
 ./gradlew :app:assembleDebug  # app/build/outputs/apk/debug/app-debug.apk
 ```
 
+The computer app is a separate Gradle build in `desktop/`, so the Android/F-Droid build never downloads Compose Desktop:
+
+```sh
+./gradlew -p desktop run                          # try it
+./gradlew -p desktop test                         # sync engine + every screen rendered off-screen
+./gradlew -p desktop createReleaseDistributable   # desktop/build/compose/binaries/main-release/app/
+```
+
 GitHub Actions builds a debug APK on every push and publishes it as the `latest-debug` pre-release (package `io.github.temenossavant.lattice.debug`, so it installs next to the release build). Pushing main to the `release` branch (or pushing a `v*` tag) runs the release workflow, which tags `v<versionName>`, builds a minified APK signed with the key in the `LATTICE_KEYSTORE_B64` / `LATTICE_KEYSTORE_PASSWORD` repository secrets and attaches it to a GitHub release.
 
 F-Droid submission files are in [`fdroid/`](fdroid/README.md).
@@ -54,6 +77,7 @@ F-Droid submission files are in [`fdroid/`](fdroid/README.md).
 |---|---|
 | `core/` | Pure Kotlin, no Android. Hybrid KEM, envelope format, autofill field classifier, passphrase backups, vault repository, item model, card-number utilities, EMV contactless reader, payment and crypto extension points. All unit-tested. |
 | `app/` | Android app (Jetpack Compose). Keystore sealer, biometric prompt, NFC reader mode, UI and themes. |
+| `desktop/` | Lattice for computers (Compose Desktop). Master-password vault, sync, Linux packaging. |
 | `fastlane/` | F-Droid store listing metadata. |
 
 ## Requirements

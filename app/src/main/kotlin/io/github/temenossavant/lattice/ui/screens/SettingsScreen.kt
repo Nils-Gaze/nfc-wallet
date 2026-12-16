@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.Dialpad
 import androidx.compose.material.icons.outlined.Notifications
@@ -82,7 +83,7 @@ import java.text.DateFormat
 import java.time.LocalDate
 import java.util.Date
 
-private enum class Dialog { NONE, EXPORT_PASS, AUTO_PASS, SET_PIN, SET_DURESS, ERASE, PAYMENTS, CRYPTO_INFO }
+private enum class Dialog { NONE, EXPORT_PASS, AUTO_PASS, SYNC_PASS, SYNC_OFF, SET_PIN, SET_DURESS, ERASE, PAYMENTS, CRYPTO_INFO }
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
@@ -127,6 +128,13 @@ fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
     }
     val pickTree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) { treeUri = uri; pass = ""; pass2 = ""; dialog = Dialog.AUTO_PASS }
+    }
+    val syncStatus by app.phoneSync.status.collectAsStateWithLifecycle()
+    var syncTree by remember { mutableStateOf<Uri?>(null) }
+    var deviceName by remember { mutableStateOf(io.github.temenossavant.lattice.data.PhoneSync.defaultDeviceName()) }
+    var syncError by remember { mutableStateOf<String?>(null) }
+    val pickSyncTree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) { syncTree = uri; pass = ""; syncError = null; dialog = Dialog.SYNC_PASS }
     }
     val savePdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -269,6 +277,35 @@ fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
                             rev++
                             toast("App PIN turned off")
                         })
+                    }
+                }
+            }
+
+            if (!decoy) {
+                SectionLabel("Sync with your computer")
+                Panel {
+                    rev.let { }
+                    if (app.phoneSync.enabled && app.vault.syncSecrets != null) {
+                        val last = syncStatus.lastSyncAt.takeIf { it > 0 } ?: app.settings.lastSyncAt
+                        PanelRow(
+                            if (syncStatus.running) "Syncing…" else "Sync is on",
+                            "Folder: ${app.phoneSync.folderName() ?: "?"}. " +
+                                (if (last > 0) "Last synced ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(last))}" else "Not synced yet") +
+                                (if (syncStatus.peers.isNotEmpty()) " with ${syncStatus.peers.joinToString()}." else ".") +
+                                (if (syncStatus.unreadable > 0) " ${syncStatus.unreadable} file(s) in the folder use a different sync passphrase and were skipped." else "") +
+                                (syncStatus.lastError?.let { " Last attempt failed: $it" } ?: ""),
+                            Icons.Outlined.Sync,
+                        )
+                        PanelRow("Sync now", null, Icons.Outlined.Sync, onClick = { scope.launch { app.phoneSync.syncNow(); rev++ } })
+                        PanelRow("Turn off sync", "This phone stops syncing. Nothing is deleted from either device.", onClick = { dialog = Dialog.SYNC_OFF })
+                    } else {
+                        PanelRow(
+                            "Set up sync",
+                            "Use Lattice on your computer too. Pick a folder that a sync app such as Syncthing shares with the computer. " +
+                                "Each device writes one end-to-end encrypted file there (X25519 + ML-KEM-768); Lattice itself never goes online.",
+                            Icons.Outlined.Sync,
+                            onClick = { app.suppressNextLock = true; pickSyncTree.launch(null) },
+                        )
                     }
                 }
             }
@@ -454,6 +491,57 @@ fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
                 dismissButton = { TextButton(onClick = { dialog = Dialog.NONE }) { Text("Cancel") } },
             )
         }
+        Dialog.SYNC_PASS -> {
+            AlertDialog(
+                onDismissRequest = { if (!busy) dialog = Dialog.NONE },
+                title = { Text("Sync passphrase") },
+                text = {
+                    Column {
+                        Text("Use the same passphrase on every device. If your computer already syncs into this folder, enter the passphrase you chose there; otherwise pick a new one (at least 12 characters) and use it on the computer too. Lattice keeps the keys made from it inside your encrypted wallet, never the passphrase itself.",
+                            style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(12.dp))
+                        PassField(pass, { pass = it; syncError = null }, "Sync passphrase", isError = syncError != null)
+                        OutlinedTextField(deviceName, { deviceName = it }, label = { Text("Name of this phone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        syncError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                        if (busy) Text("Setting up…", color = MaterialTheme.colorScheme.primary)
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = pass.length >= 12 && !busy, onClick = {
+                        val tree = syncTree ?: return@TextButton
+                        val p = pass.toCharArray()
+                        busy = true
+                        scope.launch {
+                            try {
+                                app.phoneSync.enable(tree, p, deviceName)
+                                pass = ""
+                                dialog = Dialog.NONE
+                                toast("Sync is on")
+                            } catch (e: io.github.temenossavant.lattice.core.sync.WrongPassphraseException) {
+                                syncError = "That isn't the passphrase your other device uses for this folder."
+                            } catch (e: Exception) {
+                                syncError = "Couldn't set up sync: ${e.message}"
+                            } finally {
+                                busy = false; rev++
+                            }
+                        }
+                    }) { Text("Turn on") }
+                },
+                dismissButton = { TextButton(enabled = !busy, onClick = { pass = ""; dialog = Dialog.NONE }) { Text("Cancel") } },
+            )
+        }
+        Dialog.SYNC_OFF -> AlertDialog(
+            onDismissRequest = { dialog = Dialog.NONE },
+            title = { Text("Turn off sync?") },
+            text = { Text("This phone stops syncing and removes its own file from the folder. Your items stay on this phone, and your computer keeps everything it has.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    dialog = Dialog.NONE
+                    scope.launch { app.phoneSync.disable(); rev++; toast("Sync is off") }
+                }) { Text("Turn off") }
+            },
+            dismissButton = { TextButton(onClick = { dialog = Dialog.NONE }) { Text("Cancel") } },
+        )
         Dialog.SET_PIN, Dialog.SET_DURESS -> {
             val duress = dialog == Dialog.SET_DURESS
             val valid = pass.length in 4..12 && pass.all { it.isDigit() }
@@ -529,6 +617,7 @@ fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
                     scope.launch {
                         if (decoy) { app.vault.eraseDecoy(); app.vault.lock() } else {
                             app.autoBackup.disable()
+                            app.settings.syncTreeUri = null
                             app.reminders.cancelAll()
                             app.settings.pinSalt = null; app.settings.pinHash = null; app.settings.duressHash = null
                             app.vault.erase()

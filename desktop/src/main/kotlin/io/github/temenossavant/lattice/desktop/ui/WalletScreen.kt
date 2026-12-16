@@ -95,7 +95,9 @@ fun WalletScreen(vault: DesktopVault, items: List<WalletItem>, initialSection: S
     var editing by remember { mutableStateOf<Pair<Category, WalletItem?>?>(null) }
     val sync by vault.sync.collectAsState()
 
-    Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    // Surface sets the default text colour for the theme (otherwise titles stay black in Dark/Neon).
+    Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+    Row(Modifier.fillMaxSize()) {
         Sidebar(section, items, sync.enabled, sync.running, onSelect = { section = it; selectedId = null }, onLock = { vault.lock() })
         Box(Modifier.weight(1f).fillMaxHeight()) {
             if (section == Section.Settings) {
@@ -117,7 +119,7 @@ fun WalletScreen(vault: DesktopVault, items: List<WalletItem>, initialSection: S
                             "Add a card with the + button, import a backup in Settings, or turn on sync to bring in everything from your phone." else "Try another section or search.")
                     } else {
                         LazyVerticalGrid(
-                            GridCells.Adaptive(300.dp), Modifier.fillMaxSize(),
+                            GridCells.Adaptive(270.dp), Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
                             horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp),
                         ) {
@@ -136,6 +138,7 @@ fun WalletScreen(vault: DesktopVault, items: List<WalletItem>, initialSection: S
             DetailPane(vault, selected, onClose = { selectedId = null }, onEdit = { editing = selected.category to selected })
         }
     }
+    }
     editing?.let { (cat, item) ->
         EditDialog(vault, cat, item, onDone = { saved -> editing = null; if (saved != null) selectedId = saved })
     }
@@ -148,7 +151,7 @@ private fun matches(item: WalletItem, q: String): Boolean {
 
 @Composable
 private fun Sidebar(section: Section, items: List<WalletItem>, syncOn: Boolean, syncing: Boolean, onSelect: (Section) -> Unit, onLock: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.width(232.dp).fillMaxHeight()) {
+    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.width(248.dp).fillMaxHeight()) {
         Column(Modifier.padding(vertical = 18.dp, horizontal = 12.dp)) {
             Row(Modifier.padding(start = 8.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Image(androidx.compose.ui.res.painterResource("lattice.png"), null, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)))
@@ -199,13 +202,14 @@ private fun TopBar(section: Section, query: String, onQuery: (String) -> Unit, o
             when (section) {
                 Section.All -> "All items"; Section.Favorites -> "Favourites"; is Section.Of -> section.category.title; Section.Settings -> "Settings"
             },
-            style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f).padding(end = 12.dp),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         OutlinedTextField(
             query, onQuery, placeholder = { Text("Search") }, singleLine = true,
             leadingIcon = { Icon(Icons.Outlined.Search, null) },
             trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Outlined.Close, "Clear") } },
-            modifier = Modifier.width(280.dp),
+            modifier = Modifier.width(240.dp),
         )
         Spacer(Modifier.width(12.dp))
         Box {
@@ -273,7 +277,7 @@ private fun DetailPane(vault: DesktopVault, item: WalletItem, onClose: () -> Uni
                             s.secret && !revealed -> "•".repeat(minOf(14, maxOf(6, v.length)))
                             else -> v
                         }
-                        FieldRow(s.label, display, s.mono) { copy(s.label, v) }
+                        FieldRow(s.label.substringBefore(" (").trim(), display, s.mono) { copy(s.label, v) }
                     }
                 }
                 val photo = remember(item.photo) { Photos.decode(item.photo) }
